@@ -1,0 +1,43 @@
+{
+  "name": "next-dev-qrcode",
+  "version": "0.0.3",
+  "description": "QR code generator for LAN URLs in Next.js dev server",
+  "source": "src/index.ts",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsup",
+    "build:watch": "tsup --watch",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,css,mjs}\""
+  },
+  "dependencies": {
+    "chalk": "^5.4.1",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "devDependencies": {
+    "@types/qrcode-terminal": "^0.12.2",
+    "@types/webpack": "^5.28.5",
+    "prettier": "^3.6.2",
+    "terser": "^5.43.1",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3"
+  },
+  "keywords": [
+    "nextjs",
+    "qrcode",
+    "dev",
+    "lan",
+    "cli"
+  ],
+  "author": "Toufiq Hasan Kiron",
+  "license": "MIT"
+}
