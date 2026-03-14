@@ -33,7 +33,7 @@ export default defineConfig([
     dts: false,
     clean: false,
     sourcemap: false,
-    external: ['commander', '@clack/prompts'],
+    external: ['commander', '@clack/prompts', 'typescript'],
     noExternal: ['uqr'],
   },
 ]);

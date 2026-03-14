@@ -10,6 +10,7 @@ const {
   existsSync,
   printQRCodes,
   readFileSync,
+  resolveSelfImportPath,
   spawn,
   unlinkSync,
   writeFileSync,
@@ -18,6 +19,7 @@ const {
   existsSync: vi.fn(),
   printQRCodes: vi.fn(),
   readFileSync: vi.fn(),
+  resolveSelfImportPath: vi.fn(),
   spawn: vi.fn(),
   unlinkSync: vi.fn(),
   writeFileSync: vi.fn(),
@@ -43,6 +45,12 @@ vi.mock('node:fs', () => ({
     unlinkSync,
     writeFileSync,
   },
+}));
+
+vi.mock('node:module', () => ({
+  createRequire: () => ({
+    resolve: resolveSelfImportPath,
+  }),
 }));
 
 async function loadPluginModule() {
@@ -142,6 +150,7 @@ describe('NextQRCodePlugin', () => {
     delete process.env.PORT;
     delete process.env.NEXTQR_NODE_EXECUTABLE;
     delete process.env.npm_node_execpath;
+    resolveSelfImportPath.mockReturnValue('/tmp/next-qr-runtime.mjs');
     existsSync.mockReturnValue(false);
     readFileSync.mockImplementation((filePath: string | Buffer | URL) => {
       if (String(filePath).endsWith('package.json')) {
@@ -241,6 +250,7 @@ describe('withQRCode', () => {
     delete process.env.NODE_ENV;
     delete process.env.NEXTQR_NODE_EXECUTABLE;
     delete process.env.npm_node_execpath;
+    resolveSelfImportPath.mockReturnValue('/tmp/next-qr-runtime.mjs');
     existsSync.mockReturnValue(false);
     readFileSync.mockImplementation((filePath: string | Buffer | URL) => {
       if (String(filePath).endsWith('package.json')) {
@@ -550,13 +560,9 @@ describe('withQRCode', () => {
 
   it('falls back to the in-process watcher when self import resolution is unavailable', async () => {
     process.env.NODE_ENV = 'development';
-    vi.doMock('node:module', () => ({
-      createRequire: () => ({
-        resolve: () => {
-          throw new Error('unresolvable');
-        },
-      }),
-    }));
+    resolveSelfImportPath.mockImplementation(() => {
+      throw new Error('unresolvable');
+    });
 
     const { withQRCode } = await loadPluginModule();
 
@@ -575,8 +581,6 @@ describe('withQRCode', () => {
         startupTimeout: 10,
       })
     );
-
-    vi.doUnmock('node:module');
   });
 
   it('recovers when in-process Turbopack printing throws', async () => {

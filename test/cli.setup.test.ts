@@ -266,6 +266,64 @@ describe('injectWithQRCode', () => {
     expect(transformed).toContain('export = withQRCode(nextConfig, { port: 3450 });');
   });
 
+  it('removes a redundant standalone NextConfig type import and annotation', () => {
+    const source = [
+      'import type { NextConfig } from "next";',
+      '',
+      'const nextConfig: NextConfig = {};',
+      '',
+      'export default nextConfig;',
+      '',
+    ].join('\n');
+
+    const transformed = injectWithQRCode(source, '/tmp/next.config.ts');
+
+    expect(transformed).toContain("import withQRCode from 'next-qr';");
+    expect(transformed).toContain('const nextConfig = {};');
+    expect(transformed).toContain('export default withQRCode(nextConfig);');
+    expect(transformed).not.toContain('import type { NextConfig } from "next";');
+    expect(transformed).not.toContain('const nextConfig: NextConfig = {};');
+  });
+
+  it('preserves NextConfig typing when the file still uses it elsewhere', () => {
+    const source = [
+      'import type { NextConfig } from "next";',
+      '',
+      'const nextConfig: NextConfig = {};',
+      'const fallbackConfig: NextConfig = {};',
+      '',
+      'export default nextConfig;',
+      '',
+    ].join('\n');
+
+    const transformed = injectWithQRCode(source, '/tmp/next.config.ts');
+
+    expect(transformed).toContain('const nextConfig: NextConfig = {};');
+    expect(transformed).toContain('const fallbackConfig: NextConfig = {};');
+    expect(transformed).toContain('export default withQRCode(nextConfig);');
+    expect(transformed).toContain('import type { NextConfig } from "next";');
+  });
+
+  it('removes a redundant standalone NextConfig type import and annotation in force mode', () => {
+    const source = [
+      'import type { NextConfig } from "next";',
+      "import withQRCode from 'next-qr';",
+      '',
+      'const nextConfig: NextConfig = {};',
+      '',
+      'export default withQRCode(nextConfig, { port: 3000 });',
+      '',
+    ].join('\n');
+
+    const transformed = injectWithQRCode(source, '/tmp/next.config.ts', { port: 4100 }, true);
+
+    expect(transformed).toContain("import withQRCode from 'next-qr';");
+    expect(transformed).toContain('const nextConfig = {};');
+    expect(transformed).toContain('export default withQRCode(nextConfig, { port: 4100 });');
+    expect(transformed).not.toContain('import type { NextConfig } from "next";');
+    expect(transformed).not.toContain('const nextConfig: NextConfig = {};');
+  });
+
   it('detects when the config is already wrapped', () => {
     const source = [
       "import withQRCode from 'next-qr';",
