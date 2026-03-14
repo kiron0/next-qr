@@ -73,7 +73,7 @@ Then run your dev server:
 npm run dev
 ```
 
-When the dev server is reachable, `next-qr` prints local network URLs and QR codes to the terminal.
+When the dev server is reachable, `next-qr` prints QR codes to the terminal.
 
 ## CLI
 
