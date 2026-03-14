@@ -1,4 +1,4 @@
-export function printThanksMessage(): void {
-  console.log('');
-  console.log('Thanks for using next-qr!');
+export function printThanksMessage(log: (...args: unknown[]) => void = console.log): void {
+  log('');
+  log('Thanks for using next-qr!');
 }

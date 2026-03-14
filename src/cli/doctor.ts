@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { detectPackageManager, findNextConfigFile, hasWithQRCode } from './setup';
+import {
+  detectPackageManager,
+  findNextConfigFile,
+  hasWithQRCode,
+  resolveNextProject,
+} from './setup';
 
 const PASS_ICON = String.fromCodePoint(0x2705);
 const FAIL_ICON = String.fromCodePoint(0x274c);
@@ -21,7 +26,21 @@ function readPkg(cwd: string): Record<string, unknown> | null {
   }
 }
 
-function checkIsNextProject(pkg: Record<string, unknown> | null): Check {
+function checkIsNextProject(
+  pkg: Record<string, unknown> | null,
+  resolution: ReturnType<typeof resolveNextProject>,
+  cwd: string
+): Check {
+  if (resolution.projectRoot === null && resolution.candidates.length > 1) {
+    return {
+      label: 'Next.js project',
+      pass: false,
+      detail: `Multiple projects found: ${resolution.candidates
+        .map((candidate) => path.relative(cwd, candidate) || '.')
+        .join(', ')}`,
+    };
+  }
+
   const deps = (pkg?.dependencies ?? {}) as Record<string, string>;
   const devDeps = (pkg?.devDependencies ?? {}) as Record<string, string>;
   const pass = !!((deps['next'] as string) ?? (devDeps['next'] as string));
@@ -48,8 +67,8 @@ function checkNextVersion(pkg: Record<string, unknown> | null): Check {
   };
 }
 
-function checkNextQrInstalled(pkg: Record<string, unknown> | null): Check {
-  const pm = detectPackageManager(process.cwd());
+function checkNextQrInstalled(pkg: Record<string, unknown> | null, cwd: string): Check {
+  const pm = detectPackageManager(cwd);
   const deps = (pkg?.dependencies ?? {}) as Record<string, string>;
   const devDeps = (pkg?.devDependencies ?? {}) as Record<string, string>;
   const pass = !!((deps['next-qr'] as string) ?? (devDeps['next-qr'] as string));
@@ -68,17 +87,19 @@ function checkNextQrInstalled(pkg: Record<string, unknown> | null): Check {
   };
 }
 
-function checkConfigExists(cwd: string): Check {
-  const configPath = findNextConfigFile(cwd);
+function checkConfigExists(projectRoot: string | null, cwd: string): Check {
+  const configPath = projectRoot ? findNextConfigFile(projectRoot) : null;
   return {
     label: 'next.config.* file found',
     pass: configPath !== null,
-    detail: configPath ?? 'Could not find next.config.ts / .js / .mjs / .cjs',
+    detail: configPath
+      ? path.relative(cwd, configPath) || '.'
+      : 'Could not find next.config.ts / .js / .mjs / .cjs',
   };
 }
 
-function checkWithQRCodePresent(cwd: string): Check {
-  const configPath = findNextConfigFile(cwd);
+function checkWithQRCodePresent(projectRoot: string | null): Check {
+  const configPath = projectRoot ? findNextConfigFile(projectRoot) : null;
   if (!configPath) {
     return {
       label: 'withQRCode present in config',
@@ -96,14 +117,16 @@ function checkWithQRCodePresent(cwd: string): Check {
 
 export function runDoctor(): void {
   const cwd = process.cwd();
-  const pkg = readPkg(cwd);
+  const resolution = resolveNextProject(cwd);
+  const projectRoot = resolution.projectRoot ?? cwd;
+  const pkg = readPkg(projectRoot);
 
   const checks: Check[] = [
-    checkIsNextProject(pkg),
+    checkIsNextProject(pkg, resolution, cwd),
     checkNextVersion(pkg),
-    checkNextQrInstalled(pkg),
-    checkConfigExists(cwd),
-    checkWithQRCodePresent(cwd),
+    checkNextQrInstalled(pkg, projectRoot),
+    checkConfigExists(resolution.projectRoot, cwd),
+    checkWithQRCodePresent(resolution.projectRoot),
   ];
 
   console.log('\nnext-qr doctor\n');

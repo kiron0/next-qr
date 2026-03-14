@@ -2,16 +2,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ORIGINAL_ARGV = [...process.argv];
 
-const { existsSync, printQRCodes, readFileSync, spawn, unlinkSync, writeFileSync } = vi.hoisted(
-  () => ({
-    existsSync: vi.fn(),
-    printQRCodes: vi.fn(),
-    readFileSync: vi.fn(),
-    spawn: vi.fn(),
-    unlinkSync: vi.fn(),
-    writeFileSync: vi.fn(),
-  })
-);
+const {
+  createConnection,
+  existsSync,
+  printQRCodes,
+  readFileSync,
+  spawn,
+  unlinkSync,
+  writeFileSync,
+} = vi.hoisted(() => ({
+  createConnection: vi.fn(),
+  existsSync: vi.fn(),
+  printQRCodes: vi.fn(),
+  readFileSync: vi.fn(),
+  spawn: vi.fn(),
+  unlinkSync: vi.fn(),
+  writeFileSync: vi.fn(),
+}));
 
 vi.mock('../src/utils', () => ({
   printQRCodes,
@@ -19,6 +26,11 @@ vi.mock('../src/utils', () => ({
 
 vi.mock('node:child_process', () => ({
   spawn,
+}));
+
+vi.mock('node:net', () => ({
+  default: { createConnection },
+  createConnection,
 }));
 
 vi.mock('node:fs', () => ({
@@ -64,6 +76,22 @@ function createSpawnedChild() {
   };
 }
 
+function createReachableSocket() {
+  return {
+    destroy: vi.fn(),
+    removeAllListeners: vi.fn(),
+    setTimeout: vi.fn(),
+    unref: vi.fn(),
+    once: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
+      if (event === 'connect') {
+        handler();
+      }
+
+      return undefined;
+    }),
+  };
+}
+
 function createManagedSpawnedChild() {
   const handlers = new Map<string, (...args: unknown[]) => void>();
 
@@ -85,6 +113,7 @@ describe('NextQRCodePlugin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+    vi.useRealTimers();
     process.argv = [...ORIGINAL_ARGV];
     delete process.env.PORT;
     delete process.env.NEXTQR_NODE_EXECUTABLE;
@@ -116,6 +145,29 @@ describe('NextQRCodePlugin', () => {
 
     expect(printQRCodes).toHaveBeenCalledTimes(1);
     expect(printQRCodes).toHaveBeenCalledWith(3000, { port: 3000 });
+  });
+
+  it('recovers when Webpack printing throws', async () => {
+    const stderrWriteSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const { NextQRCodePlugin } = await loadPluginModule();
+    const { compiler, runDone } = createCompiler();
+
+    printQRCodes
+      .mockImplementationOnce(() => {
+        throw new Error('boom');
+      })
+      .mockReturnValueOnce(['http://192.168.0.5:3000']);
+
+    new NextQRCodePlugin({ port: 3000 }).apply(compiler);
+
+    runDone();
+    runDone();
+
+    expect(printQRCodes).toHaveBeenCalledTimes(2);
+    expect(stderrWriteSpy).toHaveBeenCalledWith(
+      '[next-qr] Failed to print Webpack QR codes: boom\n'
+    );
+    stderrWriteSpy.mockRestore();
   });
 
   it('falls back to PORT when no explicit port is provided', async () => {
@@ -178,6 +230,7 @@ describe('withQRCode', () => {
       return '';
     });
     spawn.mockReturnValue(createSpawnedChild());
+    createConnection.mockImplementation(() => createReachableSocket());
   });
 
   it('preserves an existing webpack hook and appends the plugin in dev', async () => {
@@ -244,6 +297,24 @@ describe('withQRCode', () => {
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 
+  it('prefers webpack when an existing webpack hook is present', async () => {
+    process.env.NODE_ENV = 'development';
+
+    const { NextQRCodePlugin, withQRCode } = await loadPluginModule();
+    const existingWebpack = vi.fn((config: { plugins?: unknown[] }) => config);
+    const result = withQRCode({
+      webpack: existingWebpack,
+    });
+
+    expect(result).toHaveProperty('webpack');
+    expect(result).not.toHaveProperty('turbopack');
+    expect(spawn).not.toHaveBeenCalled();
+
+    const nextWebpackResult = result.webpack?.({ plugins: [] }, { dev: true });
+    expect(existingWebpack).toHaveBeenCalledTimes(1);
+    expect(nextWebpackResult?.plugins?.[0]).toBeInstanceOf(NextQRCodePlugin);
+  });
+
   it('respects the bundler override option', async () => {
     const { NextQRCodePlugin, withQRCode } = await loadPluginModule();
     const wrapped = withQRCode({}, { bundler: 'webpack' });
@@ -265,16 +336,18 @@ describe('withQRCode', () => {
     process.env.NODE_ENV = 'development';
 
     const { withQRCode } = await loadPluginModule();
+    const existingWebpack = vi.fn((config: unknown) => config);
     const result = withQRCode(
       {
-        webpack: (config) => config,
+        webpack: existingWebpack,
       },
       { bundler: 'turbopack' }
     );
 
-    expect(result).not.toHaveProperty('webpack');
+    expect(result).toHaveProperty('webpack');
     expect(result).toHaveProperty('turbopack');
     expect(spawn).toHaveBeenCalledTimes(1);
+    expect(result.webpack).toBe(existingWebpack);
   });
 
   it('spawns a detached Turbopack watcher in dev mode', async () => {
@@ -293,6 +366,7 @@ describe('withQRCode', () => {
         detached: true,
         stdio: 'inherit',
         env: expect.objectContaining({
+          NEXTQR_IMPORT_URL: expect.stringMatching(/^file:/),
           NEXTQR_PARENT_PID: String(process.pid),
           NEXTQR_PORT: '3000',
         }),
@@ -346,5 +420,133 @@ describe('withQRCode', () => {
 
     withQRCode({}, { bundler: 'turbopack' });
     expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses an in-process readiness watcher for filter/logger in Turbopack mode', async () => {
+    process.env.NODE_ENV = 'development';
+
+    const { withQRCode } = await loadPluginModule();
+    const filter = vi.fn((url: string) => url.includes('192.168.'));
+    const logger = { log: vi.fn(), warn: vi.fn() };
+
+    withQRCode(
+      {},
+      {
+        bundler: 'turbopack',
+        filter,
+        logger,
+        startupDelay: 0,
+        startupTimeout: 10,
+      }
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(spawn).not.toHaveBeenCalled();
+    expect(printQRCodes).toHaveBeenCalledTimes(1);
+    expect(printQRCodes).toHaveBeenCalledWith(
+      3000,
+      expect.objectContaining({
+        bundler: 'turbopack',
+        filter,
+        logger,
+        startupDelay: 0,
+        startupTimeout: 10,
+      })
+    );
+  });
+
+  it('recovers when in-process Turbopack printing throws', async () => {
+    process.env.NODE_ENV = 'development';
+    const stderrWriteSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const filter = vi.fn((url: string) => url.includes('192.168.'));
+
+    printQRCodes
+      .mockImplementationOnce(() => {
+        throw new Error('boom');
+      })
+      .mockReturnValueOnce(['http://192.168.0.5:3000']);
+
+    const { withQRCode } = await loadPluginModule();
+
+    withQRCode(
+      {},
+      {
+        bundler: 'turbopack',
+        filter,
+        startupDelay: 0,
+        startupTimeout: 10,
+      }
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    withQRCode(
+      {},
+      {
+        bundler: 'turbopack',
+        filter,
+        startupDelay: 0,
+        startupTimeout: 10,
+      }
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(spawn).not.toHaveBeenCalled();
+    expect(printQRCodes).toHaveBeenCalledTimes(2);
+    expect(stderrWriteSpy).toHaveBeenCalledWith(
+      '[next-qr] Failed to print Turbopack QR codes: boom\n'
+    );
+    stderrWriteSpy.mockRestore();
+  });
+
+  it('warns when once:false is used in Turbopack mode', async () => {
+    process.env.NODE_ENV = 'development';
+    const stderrWriteSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    const { withQRCode } = await loadPluginModule();
+    withQRCode({}, { bundler: 'turbopack', once: false });
+
+    expect(stderrWriteSpy).toHaveBeenCalledWith(
+      '[next-qr] Turbopack mode does not support `once: false`; QR codes will print once when the dev server becomes reachable.\n'
+    );
+    expect(spawn).toHaveBeenCalledTimes(1);
+    stderrWriteSpy.mockRestore();
+  });
+});
+
+describe('findInvokingConfigDir', () => {
+  it('detects a next.config path from structured stack frames', async () => {
+    const { findInvokingConfigDir } = await loadPluginModule();
+
+    const configDir = findInvokingConfigDir([
+      {
+        getFileName: () => '/repo/node_modules/next-qr/dist/index.mjs',
+        getScriptNameOrSourceURL: () => null,
+      },
+      {
+        getFileName: () => '/repo/apps/web/next.config.ts',
+        getScriptNameOrSourceURL: () => null,
+      },
+    ]);
+
+    expect(configDir).toBe('/repo/apps/web');
+  });
+
+  it('handles file URL stack frames for ESM configs', async () => {
+    const { findInvokingConfigDir } = await loadPluginModule();
+
+    const configDir = findInvokingConfigDir([
+      {
+        getFileName: () => 'file:///repo/apps/web/next.config.mjs',
+        getScriptNameOrSourceURL: () => null,
+      },
+    ]);
+
+    expect(configDir).toBe('/repo/apps/web');
   });
 });

@@ -3,12 +3,21 @@ export interface QRCodeLogger {
   warn?: (...args: unknown[]) => void;
 }
 
-export interface PluginOptions {
+export type NetworkHostFamily = 'ipv4' | 'ipv6' | 'all';
+
+export interface NetworkOptions {
+  excludeHosts?: string[];
+  hostFamily?: NetworkHostFamily;
+  includeHosts?: string[];
+  path?: string;
+  preferInterface?: string;
+  protocol?: 'http' | 'https';
+}
+
+export interface PluginOptions extends NetworkOptions {
   enabled?: boolean;
   filter?: (url: string) => boolean;
   logger?: QRCodeLogger;
-  path?: string;
-  protocol?: 'http' | 'https';
 }
 
 export interface NextQRCodePluginOptions extends PluginOptions {

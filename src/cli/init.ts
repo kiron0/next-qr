@@ -5,13 +5,12 @@ import path from 'node:path';
 import type { NextQRCodePluginOptions } from '../types';
 import { printThanksMessage } from './messages';
 import {
-  type ConfigFormat,
   type PackageManager,
-  detectConfigFormat,
   detectPackageManager,
   findNextConfigFile,
   hasWithQRCode,
-  isNextProject,
+  injectWithQRCode,
+  resolveNextProject,
 } from './setup';
 
 export interface InitOptions {
@@ -86,105 +85,48 @@ function detectDevPort(cwd: string): number | null {
   }
 }
 
-function sanitizeNextConfigContent(source: string): string {
-  const removedTypeImport = source.replace(
-    /^\s*import\s+type\s*{\s*NextConfig\s*}\s*from\s*['"]next['"];?\s*$/gm,
-    ''
-  );
-  const removedTypeAnnotations = removedTypeImport.replace(/:\s*NextConfig(?=\s*[=\n])/g, '');
-  return removedTypeAnnotations.replace(/\n{3,}/g, '\n\n');
-}
-
-function stripWithQRCode(source: string): string {
-  let result = source
-    .replace(/^[ \t]*import withQRCode from ['"]next-qr['"];?\r?\n/m, '')
-    .replace(/^[ \t]*const withQRCode = require\(['"]next-qr['"]\);?\r?\n/m, '');
-
-  result = result.replace(
-    /export\s+default\s+withQRCode\(([^)]+?)(?:,\s*\{[^}]*\})?\)/,
-    'export default $1'
-  );
-
-  result = result.replace(
-    /module\.exports\s*=\s*withQRCode\(([^)]+?)(?:,\s*\{[^}]*\})?\)/,
-    'module.exports = $1'
-  );
-
-  return result;
-}
-
-function buildImportLine(format: ConfigFormat): string {
-  if (format === 'cjs') return `const withQRCode = require('next-qr');`;
-  return `import withQRCode from 'next-qr';`;
-}
-
-function buildOptionsSnippet(opts: NextQRCodePluginOptions): string {
-  const entries: string[] = [];
-  if (opts.port !== undefined) entries.push(`port: ${opts.port}`);
-  if (opts.path && opts.path !== '/') entries.push(`path: '${opts.path}'`);
-  if (opts.protocol && opts.protocol !== 'http') entries.push(`protocol: '${opts.protocol}'`);
-  return entries.length === 0 ? '' : `, { ${entries.join(', ')} }`;
-}
-
-function injectPluginIntoConfig(
-  source: string,
-  format: ConfigFormat,
-  opts: NextQRCodePluginOptions
-): string {
-  const optSnippet = buildOptionsSnippet(opts);
-
-  if (format === 'cjs') {
-    return source.replace(
-      /module\.exports\s*=\s*([\s\S]+?)(?=;?\s*$)/m,
-      (_m, value) => `module.exports = withQRCode(${value.trim()}${optSnippet})`
-    );
-  }
-
-  return source.replace(
-    /export\s+default\s+([\s\S]+?)(?=;?\s*$)/m,
-    (_m, value) => `export default withQRCode(${value.trim()}${optSnippet})`
-  );
-}
-
-function prependImport(source: string, importLine: string): string {
-  if (source.includes(importLine)) return source;
-  const lines = source.split('\n');
-  let lastImportIdx = -1;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i] ?? '';
-    if (l.match(/^\s*(import |const .+ = require)/)) {
-      lastImportIdx = i;
-    } else if (lastImportIdx >= 0) {
-      break;
-    }
-  }
-  lines.splice(lastImportIdx + 1, 0, importLine);
-  return lines.join('\n');
-}
-
 export async function runInit(opts: InitOptions = {}): Promise<void> {
   const cwd = process.cwd();
+  const resolution = resolveNextProject(cwd);
+  const projectRoot = resolution.projectRoot;
 
   clack.intro('next-qr init');
 
-  if (!isNextProject(cwd)) {
-    clack.outro('No Next.js project detected. Run this command inside a Next.js app directory.');
+  if (!projectRoot) {
+    if (resolution.candidates.length > 1) {
+      clack.outro(
+        [
+          'Multiple Next.js projects detected. Run this command from the app you want to modify.',
+          '',
+          ...resolution.candidates.map(
+            (candidate) => `  - ${path.relative(cwd, candidate) || '.'}`
+          ),
+        ].join('\n')
+      );
+    } else {
+      clack.outro('No Next.js project detected. Run this command inside a Next.js app directory.');
+    }
     process.exitCode = 1;
     return;
   }
 
-  const configPath = findNextConfigFile(cwd);
+  const configPath = findNextConfigFile(projectRoot);
   if (!configPath) {
-    clack.outro('Could not find a Next.js config file (next.config.ts / .js / .mjs / .cjs).');
+    clack.outro(
+      `Could not find a Next.js config file in ${path.relative(cwd, projectRoot) || '.'} (next.config.ts / .js / .mjs / .cjs).`
+    );
     process.exitCode = 1;
     return;
   }
 
-  const format = detectConfigFormat(configPath);
-  const pm = detectPackageManager(cwd);
+  const pm = detectPackageManager(projectRoot);
   const relConfig = path.relative(cwd, configPath);
+  const relProjectRoot = path.relative(cwd, projectRoot);
 
   if (!opts.quiet) {
+    if (relProjectRoot && relProjectRoot !== '.') {
+      clack.log.info(`Using project: ${relProjectRoot}`);
+    }
     clack.log.info(`Found config: ${relConfig}`);
   }
 
@@ -193,7 +135,7 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     return;
   }
 
-  const scriptPort = detectDevPort(cwd);
+  const scriptPort = detectDevPort(projectRoot);
   const pluginOpts: NextQRCodePluginOptions = {};
 
   if (scriptPort !== null) {
@@ -219,16 +161,16 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     }
   }
 
-  let originalSource = fs.readFileSync(configPath, 'utf-8');
+  const originalSource = fs.readFileSync(configPath, 'utf-8');
+  const newSource = injectWithQRCode(originalSource, configPath, pluginOpts, opts.force ?? false);
 
-  if (opts.force && hasWithQRCode(configPath)) {
-    originalSource = stripWithQRCode(originalSource);
+  if (newSource === null) {
+    clack.outro(
+      `Could not update ${relConfig}. Unsupported config export format; use an export default or module.exports assignment.`
+    );
+    process.exitCode = 1;
+    return;
   }
-
-  const importLine = buildImportLine(format);
-  let newSource = sanitizeNextConfigContent(originalSource);
-  newSource = prependImport(newSource, importLine);
-  newSource = injectPluginIntoConfig(newSource, format, pluginOpts);
 
   if (opts.check) {
     clack.log.step('--- original ---');
@@ -245,7 +187,7 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     clack.log.success(`Updated ${relConfig}`);
   }
 
-  await ensurePackageInstalled(pm, cwd, opts.quiet ?? false);
+  await ensurePackageInstalled(pm, projectRoot, opts.quiet ?? false);
 
   clack.outro(
     [

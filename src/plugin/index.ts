@@ -1,8 +1,11 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { NextConfig } from 'next';
 import type { NextQRCodePluginOptions } from '../types';
 import { printQRCodes } from '../utils';
@@ -37,16 +40,92 @@ type CompilerLike = {
   options?: { mode?: string };
 };
 
+type TimersLike = {
+  clearTimeout: typeof clearTimeout;
+  setTimeout: typeof setTimeout;
+};
+
 const printedRuns = new Set<string>();
 const DEFAULT_TURBOPACK_DELAY = 300;
 const DEFAULT_TURBOPACK_TIMEOUT = 60_000;
+const requireFromSelf = createRequire(import.meta.url);
+const NEXT_CONFIG_CANDIDATES = new Set([
+  'next.config.ts',
+  'next.config.mts',
+  'next.config.js',
+  'next.config.mjs',
+  'next.config.cjs',
+]);
+
+type StackCallSite = {
+  getFileName?: () => string | null;
+  getScriptNameOrSourceURL?: () => string | null;
+};
+
+function findNearestPackageJson(startDir: string): string | null {
+  let current = path.resolve(startDir);
+
+  while (true) {
+    const candidate = path.join(current, 'package.json');
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+
+    current = parent;
+  }
+}
+
+function normalizeStackFileName(fileName: string): string {
+  if (fileName.startsWith('file://')) {
+    return fileURLToPath(fileName);
+  }
+
+  return fileName;
+}
+
+export function findInvokingConfigDir(stack?: StackCallSite[]): string | null {
+  const originalPrepareStackTrace = Error.prepareStackTrace;
+
+  try {
+    const frames =
+      stack ??
+      (() => {
+        Error.prepareStackTrace = (_error, structuredStackTrace) => structuredStackTrace;
+        return (new Error().stack as StackCallSite[] | undefined) ?? [];
+      })();
+
+    for (const frame of frames) {
+      const fileName = frame.getFileName?.() ?? frame.getScriptNameOrSourceURL?.();
+      if (!fileName) continue;
+
+      const normalizedFileName = normalizeStackFileName(fileName);
+      if (NEXT_CONFIG_CANDIDATES.has(path.basename(normalizedFileName))) {
+        return path.dirname(normalizedFileName);
+      }
+    }
+  } catch {
+    return null;
+  } finally {
+    Error.prepareStackTrace = originalPrepareStackTrace;
+  }
+
+  return null;
+}
 
 function readProjectPackageJson(): {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 } | null {
   try {
-    const packageJsonPath = path.join(process.cwd(), 'package.json');
+    const configDir = findInvokingConfigDir();
+    const packageJsonPath =
+      (configDir ? findNearestPackageJson(configDir) : null) ??
+      path.join(process.cwd(), 'package.json');
     const raw = fs.readFileSync(packageJsonPath, 'utf8');
     return JSON.parse(raw) as {
       dependencies?: Record<string, string>;
@@ -106,10 +185,10 @@ function detectBundler(
 
   if (nextConfig.turbopack !== undefined) return 'turbopack';
 
+  if (typeof nextConfig.webpack === 'function') return 'webpack';
+
   const major = getNextMajor();
   if (major !== null && major >= 16) return 'turbopack';
-
-  if (typeof nextConfig.webpack === 'function') return 'webpack';
 
   return 'webpack';
 }
@@ -163,8 +242,12 @@ function resolvePort(port?: number): number {
 
 function getRunKey(port: number, options: NextQRCodePluginOptions): string {
   return JSON.stringify({
+    excludeHosts: options.excludeHosts ?? [],
+    hostFamily: options.hostFamily ?? 'ipv4',
+    includeHosts: options.includeHosts ?? [],
     path: options.path ?? '',
     port,
+    preferInterface: options.preferInterface ?? '',
     protocol: options.protocol ?? 'http',
   });
 }
@@ -185,6 +268,32 @@ function getTurbopackLockPath(port: number, options: NextQRCodePluginOptions): s
   return path.join(os.tmpdir(), `next-qr-${hash}.lock`);
 }
 
+function resolveSelfImportUrl(): string | null {
+  try {
+    return pathToFileURL(requireFromSelf.resolve('next-qr')).href;
+  } catch {}
+
+  try {
+    const packageJsonPath = findNearestPackageJson(path.dirname(fileURLToPath(import.meta.url)));
+    if (!packageJsonPath) {
+      return null;
+    }
+
+    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as {
+      main?: string;
+      module?: string;
+    };
+    const entryPath = pkg.module ?? pkg.main;
+    if (!entryPath) {
+      return null;
+    }
+
+    return pathToFileURL(path.resolve(path.dirname(packageJsonPath), entryPath)).href;
+  } catch {
+    return null;
+  }
+}
+
 function isActivePid(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -196,6 +305,53 @@ function isActivePid(pid: number): boolean {
 
 function hasSerializableWatcherOptions(options: NextQRCodePluginOptions): boolean {
   return options.filter === undefined && options.logger === undefined;
+}
+
+function sleep(ms: number, timers: TimersLike = globalThis): Promise<void> {
+  return new Promise((resolve) => {
+    const timeout = timers.setTimeout(resolve, ms);
+    timeout.unref?.();
+  });
+}
+
+function isPortReachable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+
+    const finish = (reachable: boolean) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(reachable);
+    };
+
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+    socket.setTimeout(750, () => finish(false));
+    socket.unref?.();
+  });
+}
+
+async function waitForPort(
+  port: number,
+  startupDelay: number,
+  startupTimeout: number,
+  timers: TimersLike = globalThis
+): Promise<boolean> {
+  const startedAt = Date.now();
+
+  if (startupDelay > 0) {
+    await sleep(startupDelay, timers);
+  }
+
+  while (Date.now() - startedAt <= startupTimeout) {
+    if (await isPortReachable(port)) {
+      return true;
+    }
+
+    await sleep(250, timers);
+  }
+
+  return false;
 }
 
 function shouldSkipExistingWatcher(lockPath: string): boolean {
@@ -228,6 +384,14 @@ function resetScheduledWatcher(scheduleKey: string, lockPath: string): void {
   } catch {}
 }
 
+function warnUnsupportedTurbopackOptions(options: NextQRCodePluginOptions): void {
+  if (options.once === false) {
+    process.stderr.write(
+      '[next-qr] Turbopack mode does not support `once: false`; QR codes will print once when the dev server becomes reachable.\n'
+    );
+  }
+}
+
 function buildWatcherScript(): string {
   return `
 import net from "node:net";
@@ -236,6 +400,7 @@ import fs from "node:fs";
 const port = Number(process.env.NEXTQR_PORT ?? "3000");
 const lockPath = process.env.NEXTQR_LOCK_PATH;
 const parentPid = Number(process.env.NEXTQR_PARENT_PID ?? "0");
+const importTarget = process.env.NEXTQR_IMPORT_URL;
 const rawOptions = process.env.NEXTQR_OPTIONS ?? "{}";
 const startupDelay = Number(process.env.NEXTQR_STARTUP_DELAY ?? "${DEFAULT_TURBOPACK_DELAY}");
 const startupTimeout = Number(process.env.NEXTQR_STARTUP_TIMEOUT ?? "${DEFAULT_TURBOPACK_TIMEOUT}");
@@ -326,8 +491,19 @@ if (!ready) {
   process.exit(1);
 }
 
-const mod = await import("next-qr");
-mod.printQRCodes(port, options);
+const mod = importTarget ? await import(importTarget) : await import("next-qr");
+const api =
+  typeof mod.printQRCodes === "function"
+    ? mod
+    : mod.default && typeof mod.default.printQRCodes === "function"
+      ? mod.default
+      : null;
+
+if (!api) {
+  throw new Error("[next-qr] Failed to resolve the runtime entry for the Turbopack watcher.");
+}
+
+api.printQRCodes(port, options);
 cleanup();
 `;
 }
@@ -348,19 +524,60 @@ function resolveWatcherExecutable(): string {
   return process.execPath;
 }
 
+function scheduleInProcessTurbopackPrint(
+  port: number,
+  options: NextQRCodePluginOptions,
+  scheduleKey: string
+): void {
+  void (async () => {
+    try {
+      const startupDelay = Math.max(0, options.startupDelay ?? DEFAULT_TURBOPACK_DELAY);
+      const startupTimeout = Math.max(
+        startupDelay,
+        options.startupTimeout ?? DEFAULT_TURBOPACK_TIMEOUT
+      );
+      const ready = await waitForPort(port, startupDelay, startupTimeout);
+
+      if (!ready) {
+        printedRuns.delete(scheduleKey);
+        process.stderr.write(
+          `[next-qr] Timed out waiting for the Next.js dev server on port ${port}.\n`
+        );
+        return;
+      }
+
+      const urls = printQRCodes(port, options);
+      if (urls.length === 0) {
+        printedRuns.delete(scheduleKey);
+      }
+    } catch (error) {
+      printedRuns.delete(scheduleKey);
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`[next-qr] Failed to print Turbopack QR codes: ${message}\n`);
+    }
+  })();
+}
+
 function scheduleTurbopackPrint(port: number, options: NextQRCodePluginOptions): void {
   const runKey = getRunKey(port, options);
   const scheduleKey = `${runKey}:scheduled`;
   const lockPath = getTurbopackLockPath(port, options);
+  const selfImportUrl = resolveSelfImportUrl();
 
-  if (printedRuns.has(scheduleKey) || shouldSkipExistingWatcher(lockPath)) {
+  if (printedRuns.has(scheduleKey)) {
     return;
   }
 
+  warnUnsupportedTurbopackOptions(options);
+
   if (!hasSerializableWatcherOptions(options)) {
-    process.stderr.write(
-      '[next-qr] Turbopack mode currently supports only serializable options. `filter` and `logger` are ignored.\n'
-    );
+    printedRuns.add(scheduleKey);
+    scheduleInProcessTurbopackPrint(port, options, scheduleKey);
+    return;
+  }
+
+  if (shouldSkipExistingWatcher(lockPath)) {
+    return;
   }
 
   printedRuns.add(scheduleKey);
@@ -375,11 +592,16 @@ function scheduleTurbopackPrint(port: number, options: NextQRCodePluginOptions):
       env: {
         ...process.env,
         NEXTQR_LOCK_PATH: lockPath,
+        NEXTQR_IMPORT_URL: selfImportUrl ?? '',
         NEXTQR_OPTIONS: JSON.stringify({
+          excludeHosts: options.excludeHosts,
           enabled: options.enabled,
+          hostFamily: options.hostFamily,
+          includeHosts: options.includeHosts,
           once: options.once,
           path: options.path,
           port: options.port,
+          preferInterface: options.preferInterface,
           protocol: options.protocol,
         }),
         NEXTQR_PARENT_PID: String(process.pid),
@@ -431,10 +653,15 @@ export class NextQRCodePlugin {
 
       if (shouldPrintOnce && printedRuns.has(runKey)) return;
 
-      const urls = printQRCodes(port, this.options);
+      try {
+        const urls = printQRCodes(port, this.options);
 
-      if (shouldPrintOnce && urls.length > 0) {
-        printedRuns.add(runKey);
+        if (shouldPrintOnce && urls.length > 0) {
+          printedRuns.add(runKey);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write(`[next-qr] Failed to print Webpack QR codes: ${message}\n`);
       }
     });
   }
@@ -456,11 +683,7 @@ export function withQRCode<T extends NextConfig>(
     }
 
     const turbopackConfig = normalizedTurbopackConfig ?? {};
-    const { webpack: _webpack, ...restNextConfig } = nextConfig as T & {
-      webpack?: unknown;
-    };
-
-    return { ...restNextConfig, turbopack: turbopackConfig } as T;
+    return { ...nextConfig, turbopack: turbopackConfig } as T;
   }
 
   const existingWebpack = (nextConfig as T & { webpack?: WebpackTransform }).webpack;
