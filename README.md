@@ -10,6 +10,8 @@ npm install -D next-qr
 
 `next >= 12` is required.
 
+`next-qr` works with both the Pages Router and App Router because it integrates through `next.config.*`, not your route files.
+
 ## Quick Start
 
 `next.config.ts`
@@ -122,6 +124,18 @@ Force Webpack:
 import withQRCode from 'next-qr';
 
 export default withQRCode({}, { bundler: 'webpack' });
+```
+
+Pages Router config:
+
+```ts
+import withQRCode from 'next-qr';
+
+const nextConfig = {
+  reactStrictMode: true,
+};
+
+export default withQRCode(nextConfig);
 ```
 
 Filter printed URLs:

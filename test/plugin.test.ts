@@ -358,6 +358,33 @@ describe('withQRCode', () => {
     expect(result?.plugins?.[0]).toBeInstanceOf(NextQRCodePlugin);
   });
 
+  it('supports Next.js 12 Pages Router projects through the default webpack path', async () => {
+    process.env.NODE_ENV = 'development';
+    readFileSync.mockImplementation((filePath: string | Buffer | URL) => {
+      if (String(filePath).endsWith('package.json')) {
+        return JSON.stringify({
+          dependencies: {
+            next: '12.3.4',
+          },
+        });
+      }
+
+      return '';
+    });
+
+    const { NextQRCodePlugin, withQRCode } = await loadPluginModule();
+    const wrapped = withQRCode({
+      reactStrictMode: true,
+    });
+
+    expect(wrapped).toHaveProperty('webpack');
+    expect(wrapped).not.toHaveProperty('turbopack');
+    expect(spawn).not.toHaveBeenCalled();
+
+    const result = wrapped.webpack?.({ plugins: [] }, { dev: true });
+    expect(result?.plugins?.[0]).toBeInstanceOf(NextQRCodePlugin);
+  });
+
   it('does not inject plugin when enabled is false', async () => {
     const { withQRCode } = await loadPluginModule();
     const original = { webpack: (config: unknown) => config };
