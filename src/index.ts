@@ -1,3 +1,7 @@
-export { withQRCode as default, NextQRCodePlugin } from "./plugin";
-
-export type { NextQRCodePluginOptions, PluginOptions } from "./types";
+export { withQRCode as default, withQRCode, NextQRCodePlugin } from "./plugin";
+export type {
+  NextQRCodePluginOptions,
+  PluginOptions,
+  QRCodeLogger,
+} from "./types";
+export { getLocalNetworkUrls, printQRCodes } from "./utils";
