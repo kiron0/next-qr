@@ -29,7 +29,7 @@ function isPackageInstalled(cwd: string): boolean {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };
-    return !!(pkg.dependencies?.nextqr ?? pkg.devDependencies?.nextqr);
+    return !!(pkg.dependencies?.['next-qr'] ?? pkg.devDependencies?.['next-qr']);
   } catch {
     return false;
   }
@@ -38,13 +38,13 @@ function isPackageInstalled(cwd: string): boolean {
 function buildInstallCmd(pm: PackageManager): string {
   switch (pm) {
     case 'bun':
-      return 'bun add -D nextqr';
+      return 'bun add -D next-qr';
     case 'pnpm':
-      return 'pnpm add -D nextqr';
+      return 'pnpm add -D next-qr';
     case 'yarn':
-      return 'yarn add -D nextqr';
+      return 'yarn add -D next-qr';
     default:
-      return 'npm install -D nextqr';
+      return 'npm install -D next-qr';
   }
 }
 
@@ -54,17 +54,17 @@ async function ensurePackageInstalled(
   quiet: boolean
 ): Promise<void> {
   if (isPackageInstalled(cwd)) {
-    if (!quiet) clack.log.info('nextqr is already installed.');
+    if (!quiet) clack.log.info('next-qr is already installed.');
     return;
   }
 
   const installCmd = buildInstallCmd(pm);
   const spinner = clack.spinner();
-  spinner.start(`Installing nextqr (${installCmd})…`);
+  spinner.start(`Installing next-qr (${installCmd})…`);
 
   try {
     execSync(installCmd, { cwd, stdio: 'pipe' });
-    spinner.stop('nextqr installed successfully.');
+    spinner.stop('next-qr installed successfully.');
   } catch {
     spinner.stop('Installation failed. Run manually:');
     clack.log.warn(`  ${installCmd}`);
@@ -97,8 +97,8 @@ function sanitizeNextConfigContent(source: string): string {
 
 function stripWithQRCode(source: string): string {
   let result = source
-    .replace(/^[ \t]*import withQRCode from ['"]nextqr['"];?\r?\n/m, '')
-    .replace(/^[ \t]*const withQRCode = require\(['"]nextqr['"]\);?\r?\n/m, '');
+    .replace(/^[ \t]*import withQRCode from ['"]next-qr['"];?\r?\n/m, '')
+    .replace(/^[ \t]*const withQRCode = require\(['"]next-qr['"]\);?\r?\n/m, '');
 
   result = result.replace(
     /export\s+default\s+withQRCode\(([^)]+?)(?:,\s*\{[^}]*\})?\)/,
@@ -114,8 +114,8 @@ function stripWithQRCode(source: string): string {
 }
 
 function buildImportLine(format: ConfigFormat): string {
-  if (format === 'cjs') return `const withQRCode = require('nextqr');`;
-  return `import withQRCode from 'nextqr';`;
+  if (format === 'cjs') return `const withQRCode = require('next-qr');`;
+  return `import withQRCode from 'next-qr';`;
 }
 
 function buildOptionsSnippet(opts: NextQRCodePluginOptions): string {
@@ -165,7 +165,7 @@ function prependImport(source: string, importLine: string): string {
 export async function runInit(opts: InitOptions = {}): Promise<void> {
   const cwd = process.cwd();
 
-  clack.intro('nextqr init');
+  clack.intro('next-qr init');
 
   if (!isNextProject(cwd)) {
     clack.outro('No Next.js project detected. Run this command inside a Next.js app directory.');
@@ -249,7 +249,7 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
 
   clack.outro(
     [
-      'nextqr is configured.',
+      'next-qr is configured.',
       '',
       'Run your dev server as usual:',
       `  ${pm} run dev`,

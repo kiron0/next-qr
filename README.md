@@ -1,4 +1,4 @@
-# nextqr
+# next-qr
 
 Print QR codes for your local Next.js dev server so phones and tablets on the same Wi-Fi can open it instantly.
 
@@ -16,19 +16,19 @@ Print QR codes for your local Next.js dev server so phones and tablets on the sa
 ## Install
 
 ```bash
-bun add -D nextqr
+bun add -D next-qr
 ```
 
 ```bash
-npm install -D nextqr
+npm install -D next-qr
 ```
 
 ```bash
-pnpm add -D nextqr
+pnpm add -D next-qr
 ```
 
 ```bash
-yarn add -D nextqr
+yarn add -D next-qr
 ```
 
 `next` `>=12` is required.
@@ -38,7 +38,7 @@ yarn add -D nextqr
 Use it in `next.config.ts`:
 
 ```ts
-import withQRCode from "nextqr";
+import withQRCode from "next-qr";
 
 const nextConfig = {
   reactStrictMode: true,
@@ -50,7 +50,7 @@ export default withQRCode(nextConfig);
 Use it in `next.config.mjs`:
 
 ```js
-import withQRCode from "nextqr";
+import withQRCode from "next-qr";
 
 export default withQRCode({
   reactStrictMode: true,
@@ -60,7 +60,7 @@ export default withQRCode({
 Use it in `next.config.js` or `next.config.cjs`:
 
 ```js
-const withQRCode = require("nextqr");
+const withQRCode = require("next-qr");
 
 module.exports = withQRCode({
   reactStrictMode: true,
@@ -73,16 +73,16 @@ Then run your dev server:
 npm run dev
 ```
 
-When the dev server is reachable, `nextqr` prints local network URLs and QR codes to the terminal.
+When the dev server is reachable, `next-qr` prints local network URLs and QR codes to the terminal.
 
 ## CLI
 
-The package ships with a `nextqr` binary.
+The package ships with a `next-qr` binary.
 
 Initialize the current Next.js project:
 
 ```bash
-nextqr init
+next-qr init
 ```
 
 Available flags:
@@ -95,14 +95,14 @@ Available flags:
 Validate project setup:
 
 ```bash
-nextqr doctor
+next-qr doctor
 ```
 
 `doctor` checks:
 
 - whether the current directory is a Next.js project
 - whether the installed Next.js version is supported
-- whether `nextqr` is installed
+- whether `next-qr` is installed
 - whether a `next.config.*` file exists
 - whether `withQRCode` is present in the config
 
@@ -123,9 +123,9 @@ It prefers Webpack when:
 - `--webpack` is present in `process.argv`
 - the config already has a `webpack(...)` function
 
-In Webpack mode, `nextqr` injects `NextQRCodePlugin` into dev builds.
+In Webpack mode, `next-qr` injects `NextQRCodePlugin` into dev builds.
 
-In Turbopack mode, `nextqr` starts a small detached watcher that waits for the dev server port and then prints QR codes.
+In Turbopack mode, `next-qr` starts a small detached watcher that waits for the dev server port and then prints QR codes.
 
 ## Options
 
@@ -162,7 +162,7 @@ Notes:
 Custom route and protocol:
 
 ```ts
-import withQRCode from "nextqr";
+import withQRCode from "next-qr";
 
 export default withQRCode(
   {
@@ -179,7 +179,7 @@ export default withQRCode(
 Force Webpack mode:
 
 ```ts
-import withQRCode from "nextqr";
+import withQRCode from "next-qr";
 
 export default withQRCode(
   {},
@@ -192,7 +192,7 @@ export default withQRCode(
 Tune Turbopack readiness timing:
 
 ```ts
-import withQRCode from "nextqr";
+import withQRCode from "next-qr";
 
 export default withQRCode(
   {},
@@ -207,7 +207,7 @@ export default withQRCode(
 Filter which LAN URL is printed:
 
 ```ts
-import withQRCode from "nextqr";
+import withQRCode from "next-qr";
 
 export default withQRCode(
   {},
@@ -228,7 +228,7 @@ Wraps a Next.js config and enables QR code printing in development.
 Use the plugin directly if you manage Webpack plugins yourself.
 
 ```ts
-import { NextQRCodePlugin } from "nextqr";
+import { NextQRCodePlugin } from "next-qr";
 
 export default {
   webpack(config, { dev }) {
@@ -247,7 +247,7 @@ export default {
 Prints QR codes immediately and returns the generated URLs.
 
 ```ts
-import { printQRCodes } from "nextqr";
+import { printQRCodes } from "next-qr";
 
 printQRCodes(3000, {
   path: "/dashboard",
@@ -259,7 +259,7 @@ printQRCodes(3000, {
 Returns LAN URLs without printing anything.
 
 ```ts
-import { getLocalNetworkUrls } from "nextqr";
+import { getLocalNetworkUrls } from "next-qr";
 
 const urls = getLocalNetworkUrls(3000, {
   protocol: "http",

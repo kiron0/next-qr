@@ -182,7 +182,7 @@ function getTurbopackLockPath(port: number, options: NextQRCodePluginOptions): s
   const runKey = getRunKey(port, options);
   const hash = createHash('sha1').update(`${process.cwd()}:${runKey}`).digest('hex');
 
-  return path.join(os.tmpdir(), `nextqr-${hash}.lock`);
+  return path.join(os.tmpdir(), `next-qr-${hash}.lock`);
 }
 
 function isActivePid(pid: number): boolean {
@@ -321,12 +321,12 @@ if (ready === null) {
 }
 
 if (!ready) {
-  process.stderr.write(\`[nextqr] Timed out waiting for the Next.js dev server on port \${port}.\\n\`);
+  process.stderr.write(\`[next-qr] Timed out waiting for the Next.js dev server on port \${port}.\\n\`);
   cleanup();
   process.exit(1);
 }
 
-const mod = await import("nextqr");
+const mod = await import("next-qr");
 mod.printQRCodes(port, options);
 cleanup();
 `;
@@ -359,7 +359,7 @@ function scheduleTurbopackPrint(port: number, options: NextQRCodePluginOptions):
 
   if (!hasSerializableWatcherOptions(options)) {
     process.stderr.write(
-      '[nextqr] Turbopack mode currently supports only serializable options. `filter` and `logger` are ignored.\n'
+      '[next-qr] Turbopack mode currently supports only serializable options. `filter` and `logger` are ignored.\n'
     );
   }
 
@@ -401,7 +401,7 @@ function scheduleTurbopackPrint(port: number, options: NextQRCodePluginOptions):
 
   child.once('error', (err) => {
     resetScheduledWatcher(scheduleKey, lockPath);
-    process.stderr.write(`[nextqr] Failed to start the Turbopack QR watcher: ${err.message}\n`);
+    process.stderr.write(`[next-qr] Failed to start the Turbopack QR watcher: ${err.message}\n`);
   });
 
   child.once('exit', (code, signal) => {

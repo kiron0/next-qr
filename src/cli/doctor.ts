@@ -48,21 +48,21 @@ function checkNextVersion(pkg: Record<string, unknown> | null): Check {
   };
 }
 
-function checkNextqrInstalled(pkg: Record<string, unknown> | null): Check {
+function checkNextQrInstalled(pkg: Record<string, unknown> | null): Check {
   const pm = detectPackageManager(process.cwd());
   const deps = (pkg?.dependencies ?? {}) as Record<string, string>;
   const devDeps = (pkg?.devDependencies ?? {}) as Record<string, string>;
-  const pass = !!((deps['nextqr'] as string) ?? (devDeps['nextqr'] as string));
+  const pass = !!((deps['next-qr'] as string) ?? (devDeps['next-qr'] as string));
   const installCommand =
     pm === 'bun'
-      ? 'bun add -D nextqr'
+      ? 'bun add -D next-qr'
       : pm === 'pnpm'
-        ? 'pnpm add -D nextqr'
+        ? 'pnpm add -D next-qr'
         : pm === 'yarn'
-          ? 'yarn add -D nextqr'
-          : 'npm install -D nextqr';
+          ? 'yarn add -D next-qr'
+          : 'npm install -D next-qr';
   return {
-    label: 'nextqr installed',
+    label: 'next-qr installed',
     pass,
     detail: pass ? undefined : `Run: ${installCommand}`,
   };
@@ -90,7 +90,7 @@ function checkWithQRCodePresent(cwd: string): Check {
   return {
     label: 'withQRCode present in config',
     pass,
-    detail: pass ? undefined : 'Run: nextqr init',
+    detail: pass ? undefined : 'Run: next-qr init',
   };
 }
 
@@ -101,12 +101,12 @@ export function runDoctor(): void {
   const checks: Check[] = [
     checkIsNextProject(pkg),
     checkNextVersion(pkg),
-    checkNextqrInstalled(pkg),
+    checkNextQrInstalled(pkg),
     checkConfigExists(cwd),
     checkWithQRCodePresent(cwd),
   ];
 
-  console.log('\nnextqr doctor\n');
+  console.log('\nnext-qr doctor\n');
 
   let allPassed = true;
   for (const check of checks) {
@@ -120,7 +120,7 @@ export function runDoctor(): void {
 
   console.log();
   if (allPassed) {
-    console.log('  All checks passed. nextqr is ready to use.\n');
+    console.log('  All checks passed. next-qr is ready to use.\n');
   } else {
     console.log('  Some checks failed. Follow the suggestions above to fix them.\n');
     process.exitCode = 1;

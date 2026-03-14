@@ -7,8 +7,8 @@ import { printThanksMessage } from './messages';
 const program = new Command();
 
 program
-  .name('nextqr')
-  .description('CLI helper for the nextqr package')
+  .name('next-qr')
+  .description('CLI helper for the next-qr package')
   .version(
     (() => {
       try {
@@ -30,19 +30,19 @@ program
     try {
       await runInit(opts);
     } catch (err) {
-      console.error('[nextqr]', err instanceof Error ? err.message : String(err));
+      console.error('[next-qr]', err instanceof Error ? err.message : String(err));
       process.exitCode = 1;
     }
   });
 
 program
   .command('doctor')
-  .description('Check nextqr setup in the current Next.js project')
+  .description('Check next-qr setup in the current Next.js project')
   .action(() => {
     try {
       runDoctor();
     } catch (err) {
-      console.error('[nextqr]', err instanceof Error ? err.message : String(err));
+      console.error('[next-qr]', err instanceof Error ? err.message : String(err));
       process.exitCode = 1;
     }
   });
@@ -55,6 +55,6 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 program.parseAsync(process.argv).catch((err: unknown) => {
-  console.error('[nextqr]', err instanceof Error ? err.message : String(err));
+  console.error('[next-qr]', err instanceof Error ? err.message : String(err));
   process.exit(1);
 });

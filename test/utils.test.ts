@@ -114,7 +114,7 @@ describe('printQRCodes', () => {
     expect(logger.log).toHaveBeenNthCalledWith(4, '');
     expect(logger.warn).not.toHaveBeenCalled();
     expect(consoleLogSpy).toHaveBeenNthCalledWith(1, '');
-    expect(consoleLogSpy).toHaveBeenNthCalledWith(2, 'Thanks for using nextqr!');
+    expect(consoleLogSpy).toHaveBeenNthCalledWith(2, 'Thanks for using next-qr!');
     consoleLogSpy.mockRestore();
   });
 

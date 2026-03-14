@@ -81,7 +81,7 @@ export function printQRCodes(port: number, options: PluginOptions = {}): string[
   }
 
   if (urls.length === 0) {
-    logger.warn?.('[nextqr] No local network IPv4 addresses found.');
+    logger.warn?.('[next-qr] No local network IPv4 addresses found.');
     return [];
   }
 
