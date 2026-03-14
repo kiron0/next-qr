@@ -107,10 +107,10 @@ describe('printQRCodes', () => {
 
     expect(urls).toEqual(['http://192.168.1.20:3000/demo']);
     expect(uqrEncode).toHaveBeenCalledTimes(1);
-    expect(uqrEncode).toHaveBeenCalledWith('http://192.168.1.20:3000/demo');
+    expect(uqrEncode).toHaveBeenNthCalledWith(1, 'http://192.168.1.20:3000/demo');
     expect(logger.log).toHaveBeenNthCalledWith(1, '');
     expect(logger.log).toHaveBeenNthCalledWith(2, 'Visit your Next.js app on mobile:');
-    expect(String(logger.log.mock.calls[2]?.[0])).toMatch(/[\u2580\u2584\u2588]/);
+    expect(logger.log).toHaveBeenNthCalledWith(3, renderQR('http://192.168.1.20:3000/demo'));
     expect(logger.log).toHaveBeenNthCalledWith(4, '');
     expect(logger.warn).not.toHaveBeenCalled();
     expect(consoleLogSpy).toHaveBeenNthCalledWith(1, '');

@@ -20,7 +20,7 @@ export default defineConfig([
     format: ['esm'],
     dts: true,
     clean: true,
-    sourcemap: true,
+    sourcemap: false,
     noExternal: ['uqr'],
   },
   {
@@ -32,7 +32,7 @@ export default defineConfig([
     format: ['cjs'],
     dts: false,
     clean: false,
-    sourcemap: true,
+    sourcemap: false,
     external: ['commander', '@clack/prompts'],
     noExternal: ['uqr'],
   },

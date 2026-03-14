@@ -1,6 +1,6 @@
 {
   "name": "next-qr",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "QR code generator for LAN URLs in Next.js dev server",
   "source": "src/index.ts",
   "main": "dist/require.js",
@@ -57,12 +57,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kiron0/next-qr.git"
+    "url": "https://github.com/kiron0/next-qr"
   },
   "bugs": {
     "url": "https://github.com/kiron0/next-qr/issues"
   },
-  "homepage": "https://github.com/kiron0/next-qr#readme",
+  "homepage": "https://nextqr.js.org",
   "peerDependencies": {
     "next": ">=12.0.0"
   }
