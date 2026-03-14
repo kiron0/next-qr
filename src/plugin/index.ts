@@ -39,7 +39,7 @@ type CompilerLike = {
 
 const printedRuns = new Set<string>();
 const DEFAULT_TURBOPACK_DELAY = 300;
-const DEFAULT_TURBOPACK_TIMEOUT = 15_000;
+const DEFAULT_TURBOPACK_TIMEOUT = 60_000;
 
 function readProjectPackageJson(): {
   dependencies?: Record<string, string>;
@@ -135,9 +135,35 @@ function isNextDevRuntime(): boolean {
   return true;
 }
 
+function getArgPort(): number | null {
+  for (let index = 0; index < process.argv.length; index += 1) {
+    const arg = process.argv[index];
+    if (!arg) continue;
+
+    if (arg === "-p" || arg === "--port") {
+      const value = Number(process.argv[index + 1]);
+      if (Number.isInteger(value) && value > 0) {
+        return value;
+      }
+      continue;
+    }
+
+    const match = arg.match(/^(?:-p|--port)=(\d+)$/);
+    if (!match) continue;
+
+    const value = Number(match[1]);
+    if (Number.isInteger(value) && value > 0) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
 function resolvePort(port?: number): number {
+  const argPort = getArgPort();
   const envPort = Number(process.env.PORT);
-  const candidate = port ?? envPort;
+  const candidate = port ?? argPort ?? envPort;
   if (Number.isInteger(candidate) && candidate > 0) return candidate;
   return 3000;
 }
@@ -206,6 +232,14 @@ function shouldSkipExistingWatcher(lockPath: string): boolean {
   }
 
   return false;
+}
+
+function resetScheduledWatcher(scheduleKey: string, lockPath: string): void {
+  printedRuns.delete(scheduleKey);
+
+  try {
+    fs.unlinkSync(lockPath);
+  } catch {}
 }
 
 function buildWatcherScript(): string {
@@ -361,15 +395,18 @@ function scheduleTurbopackPrint(
   }
 
   child.once("error", (err) => {
-    printedRuns.delete(scheduleKey);
-
-    try {
-      fs.unlinkSync(lockPath);
-    } catch {}
-
+    resetScheduledWatcher(scheduleKey, lockPath);
     process.stderr.write(
       `[nextqr] Failed to start the Turbopack QR watcher: ${err.message}\n`,
     );
+  });
+
+  child.once("exit", (code, signal) => {
+    if (code === 0 && signal === null) {
+      return;
+    }
+
+    resetScheduledWatcher(scheduleKey, lockPath);
   });
 
   child.unref();

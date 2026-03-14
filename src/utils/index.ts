@@ -93,9 +93,11 @@ export function printQRCodes(
 
   logger.log("Visit your Next.js app on mobile:");
   for (const url of urls) {
-    logger.log(`\n${url}`);
     logger.log(renderQR(url));
   }
+
+  console.log("Thanks for using nextqr!");
+  console.log("\n");
 
   return urls;
 }

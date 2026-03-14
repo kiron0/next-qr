@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const ORIGINAL_ARGV = [...process.argv];
+
 const {
   existsSync,
   printQRCodes,
@@ -67,10 +69,28 @@ function createSpawnedChild() {
   };
 }
 
+function createManagedSpawnedChild() {
+  const handlers = new Map<string, (...args: unknown[]) => void>();
+
+  return {
+    child: {
+      pid: 43210,
+      once: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
+        handlers.set(event, handler);
+      }),
+      unref: vi.fn(),
+    },
+    emit(event: string, ...args: unknown[]) {
+      handlers.get(event)?.(...args);
+    },
+  };
+}
+
 describe("NextQRCodePlugin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+    process.argv = [...ORIGINAL_ARGV];
     delete process.env.PORT;
     delete process.env.NEXTQR_NODE_EXECUTABLE;
     delete process.env.npm_node_execpath;
@@ -116,6 +136,19 @@ describe("NextQRCodePlugin", () => {
     expect(printQRCodes).toHaveBeenCalledWith(4100, {});
   });
 
+  it("uses the command-line port when no explicit option is provided", async () => {
+    const { NextQRCodePlugin } = await loadPluginModule();
+    const { compiler, runDone } = createCompiler();
+
+    process.argv = [...ORIGINAL_ARGV, "-p", "4300"];
+    printQRCodes.mockReturnValue(["http://192.168.0.5:4300"]);
+
+    new NextQRCodePlugin().apply(compiler);
+    runDone();
+
+    expect(printQRCodes).toHaveBeenCalledWith(4300, {});
+  });
+
   it("skips registration outside development mode", async () => {
     const { NextQRCodePlugin } = await loadPluginModule();
     const { compiler, runDone } = createCompiler("production");
@@ -132,6 +165,7 @@ describe("withQRCode", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+    process.argv = [...ORIGINAL_ARGV];
     delete process.env.PORT;
     delete process.env.NODE_ENV;
     delete process.env.NEXTQR_NODE_EXECUTABLE;
@@ -280,6 +314,24 @@ describe("withQRCode", () => {
     expect(writeFileSync).toHaveBeenCalledTimes(1);
   });
 
+  it("passes the command-line port to the Turbopack watcher", async () => {
+    process.env.NODE_ENV = "development";
+    process.argv = [...ORIGINAL_ARGV, "--port", "4300"];
+
+    const { withQRCode } = await loadPluginModule();
+    withQRCode({}, { bundler: "turbopack" });
+
+    expect(spawn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({
+        env: expect.objectContaining({
+          NEXTQR_PORT: "4300",
+        }),
+      }),
+    );
+  });
+
   it("does not spawn another watcher when the lock file belongs to a live pid", async () => {
     existsSync.mockReturnValue(true);
     readFileSync.mockReturnValue(String(process.pid));
@@ -289,5 +341,24 @@ describe("withQRCode", () => {
 
     expect(spawn).not.toHaveBeenCalled();
     expect(writeFileSync).not.toHaveBeenCalled();
+  });
+
+  it("allows a new watcher after the previous one exits with a failure", async () => {
+    process.env.NODE_ENV = "development";
+    const first = createManagedSpawnedChild();
+    const second = createManagedSpawnedChild();
+    spawn
+      .mockReturnValueOnce(first.child)
+      .mockReturnValueOnce(second.child);
+
+    const { withQRCode } = await loadPluginModule();
+
+    withQRCode({}, { bundler: "turbopack" });
+    expect(spawn).toHaveBeenCalledTimes(1);
+
+    first.emit("exit", 1, null);
+
+    withQRCode({}, { bundler: "turbopack" });
+    expect(spawn).toHaveBeenCalledTimes(2);
   });
 });
