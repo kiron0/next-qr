@@ -1,8 +1,9 @@
-import * as clack from "@clack/prompts";
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
-import type { NextQRCodePluginOptions } from "../types";
+import * as clack from '@clack/prompts';
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { NextQRCodePluginOptions } from '../types';
+import { printThanksMessage } from './messages';
 import {
   type ConfigFormat,
   type PackageManager,
@@ -11,7 +12,7 @@ import {
   findNextConfigFile,
   hasWithQRCode,
   isNextProject,
-} from "./setup-discovery";
+} from './setup';
 
 export interface InitOptions {
   check?: boolean;
@@ -21,10 +22,10 @@ export interface InitOptions {
 }
 
 function isPackageInstalled(cwd: string): boolean {
-  const pkgPath = path.join(cwd, "package.json");
+  const pkgPath = path.join(cwd, 'package.json');
   if (!fs.existsSync(pkgPath)) return false;
   try {
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8")) as {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };
@@ -36,24 +37,24 @@ function isPackageInstalled(cwd: string): boolean {
 
 function buildInstallCmd(pm: PackageManager): string {
   switch (pm) {
-    case "bun":
-      return "bun add -D nextqr";
-    case "pnpm":
-      return "pnpm add -D nextqr";
-    case "yarn":
-      return "yarn add -D nextqr";
+    case 'bun':
+      return 'bun add -D nextqr';
+    case 'pnpm':
+      return 'pnpm add -D nextqr';
+    case 'yarn':
+      return 'yarn add -D nextqr';
     default:
-      return "npm install -D nextqr";
+      return 'npm install -D nextqr';
   }
 }
 
 async function ensurePackageInstalled(
   pm: PackageManager,
   cwd: string,
-  quiet: boolean,
+  quiet: boolean
 ): Promise<void> {
   if (isPackageInstalled(cwd)) {
-    if (!quiet) clack.log.info("nextqr is already installed.");
+    if (!quiet) clack.log.info('nextqr is already installed.');
     return;
   }
 
@@ -62,22 +63,22 @@ async function ensurePackageInstalled(
   spinner.start(`Installing nextqr (${installCmd})…`);
 
   try {
-    execSync(installCmd, { cwd, stdio: "pipe" });
-    spinner.stop("nextqr installed successfully.");
+    execSync(installCmd, { cwd, stdio: 'pipe' });
+    spinner.stop('nextqr installed successfully.');
   } catch {
-    spinner.stop("Installation failed. Run manually:");
+    spinner.stop('Installation failed. Run manually:');
     clack.log.warn(`  ${installCmd}`);
   }
 }
 
 function detectDevPort(cwd: string): number | null {
-  const pkgPath = path.join(cwd, "package.json");
+  const pkgPath = path.join(cwd, 'package.json');
   if (!fs.existsSync(pkgPath)) return null;
   try {
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8")) as {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
       scripts?: Record<string, string>;
     };
-    const devScript = pkg.scripts?.dev ?? "";
+    const devScript = pkg.scripts?.dev ?? '';
     const match = devScript.match(/(?:--port|-p)[=\s]+(\d+)/);
     return match ? parseInt(match[1]!, 10) : null;
   } catch {
@@ -85,68 +86,72 @@ function detectDevPort(cwd: string): number | null {
   }
 }
 
+function sanitizeNextConfigContent(source: string): string {
+  const removedTypeImport = source.replace(
+    /^\s*import\s+type\s*{\s*NextConfig\s*}\s*from\s*['"]next['"];?\s*$/gm,
+    ''
+  );
+  const removedTypeAnnotations = removedTypeImport.replace(/:\s*NextConfig(?=\s*[=\n])/g, '');
+  return removedTypeAnnotations.replace(/\n{3,}/g, '\n\n');
+}
+
 function stripWithQRCode(source: string): string {
   let result = source
-    .replace(/^[ \t]*import withQRCode from ['"]nextqr['"];?\r?\n/m, "")
-    .replace(
-      /^[ \t]*const withQRCode = require\(['"]nextqr['"]\);?\r?\n/m,
-      "",
-    );
+    .replace(/^[ \t]*import withQRCode from ['"]nextqr['"];?\r?\n/m, '')
+    .replace(/^[ \t]*const withQRCode = require\(['"]nextqr['"]\);?\r?\n/m, '');
 
   result = result.replace(
     /export\s+default\s+withQRCode\(([^)]+?)(?:,\s*\{[^}]*\})?\)/,
-    "export default $1",
+    'export default $1'
   );
 
   result = result.replace(
     /module\.exports\s*=\s*withQRCode\(([^)]+?)(?:,\s*\{[^}]*\})?\)/,
-    "module.exports = $1",
+    'module.exports = $1'
   );
 
   return result;
 }
 
 function buildImportLine(format: ConfigFormat): string {
-  if (format === "cjs") return `const withQRCode = require('nextqr');`;
+  if (format === 'cjs') return `const withQRCode = require('nextqr');`;
   return `import withQRCode from 'nextqr';`;
 }
 
 function buildOptionsSnippet(opts: NextQRCodePluginOptions): string {
   const entries: string[] = [];
   if (opts.port !== undefined) entries.push(`port: ${opts.port}`);
-  if (opts.path && opts.path !== "/") entries.push(`path: '${opts.path}'`);
-  if (opts.protocol && opts.protocol !== "http")
-    entries.push(`protocol: '${opts.protocol}'`);
-  return entries.length === 0 ? "" : `, { ${entries.join(", ")} }`;
+  if (opts.path && opts.path !== '/') entries.push(`path: '${opts.path}'`);
+  if (opts.protocol && opts.protocol !== 'http') entries.push(`protocol: '${opts.protocol}'`);
+  return entries.length === 0 ? '' : `, { ${entries.join(', ')} }`;
 }
 
 function injectPluginIntoConfig(
   source: string,
   format: ConfigFormat,
-  opts: NextQRCodePluginOptions,
+  opts: NextQRCodePluginOptions
 ): string {
   const optSnippet = buildOptionsSnippet(opts);
 
-  if (format === "cjs") {
+  if (format === 'cjs') {
     return source.replace(
       /module\.exports\s*=\s*([\s\S]+?)(?=;?\s*$)/m,
-      (_m, value) =>
-        `module.exports = withQRCode(${value.trim()}${optSnippet})`,
+      (_m, value) => `module.exports = withQRCode(${value.trim()}${optSnippet})`
     );
   }
 
   return source.replace(
     /export\s+default\s+([\s\S]+?)(?=;?\s*$)/m,
-    (_m, value) => `export default withQRCode(${value.trim()}${optSnippet})`,
+    (_m, value) => `export default withQRCode(${value.trim()}${optSnippet})`
   );
 }
 
 function prependImport(source: string, importLine: string): string {
   if (source.includes(importLine)) return source;
-  const lines = source.split("\n");
+  const lines = source.split('\n');
   let lastImportIdx = -1;
   for (let i = 0; i < lines.length; i++) {
-    const l = lines[i] ?? "";
+    const l = lines[i] ?? '';
     if (l.match(/^\s*(import |const .+ = require)/)) {
       lastImportIdx = i;
     } else if (lastImportIdx >= 0) {
@@ -154,27 +159,23 @@ function prependImport(source: string, importLine: string): string {
     }
   }
   lines.splice(lastImportIdx + 1, 0, importLine);
-  return lines.join("\n");
+  return lines.join('\n');
 }
 
 export async function runInit(opts: InitOptions = {}): Promise<void> {
   const cwd = process.cwd();
 
-  clack.intro("nextqr init");
+  clack.intro('nextqr init');
 
   if (!isNextProject(cwd)) {
-    clack.outro(
-      "No Next.js project detected. Run this command inside a Next.js app directory.",
-    );
+    clack.outro('No Next.js project detected. Run this command inside a Next.js app directory.');
     process.exitCode = 1;
     return;
   }
 
   const configPath = findNextConfigFile(cwd);
   if (!configPath) {
-    clack.outro(
-      "Could not find a Next.js config file (next.config.ts / .js / .mjs / .cjs).",
-    );
+    clack.outro('Could not find a Next.js config file (next.config.ts / .js / .mjs / .cjs).');
     process.exitCode = 1;
     return;
   }
@@ -185,13 +186,10 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
 
   if (!opts.quiet) {
     clack.log.info(`Found config: ${relConfig}`);
-    clack.log.info(`Package manager: ${pm}`);
   }
 
   if (hasWithQRCode(configPath) && !opts.force) {
-    clack.outro(
-      `withQRCode is already present in ${relConfig}. Use --force to re-inject.`,
-    );
+    clack.outro(`withQRCode is already present in ${relConfig}. Use --force to re-inject.`);
     return;
   }
 
@@ -207,7 +205,7 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
 
   if (!opts.skip && !opts.check) {
     const onCancel = () => {
-      clack.cancel("Setup cancelled.");
+      printThanksMessage();
       process.exit(0);
     };
 
@@ -221,26 +219,27 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     }
   }
 
-  let originalSource = fs.readFileSync(configPath, "utf-8");
+  let originalSource = fs.readFileSync(configPath, 'utf-8');
 
   if (opts.force && hasWithQRCode(configPath)) {
     originalSource = stripWithQRCode(originalSource);
   }
 
   const importLine = buildImportLine(format);
-  let newSource = prependImport(originalSource, importLine);
+  let newSource = sanitizeNextConfigContent(originalSource);
+  newSource = prependImport(newSource, importLine);
   newSource = injectPluginIntoConfig(newSource, format, pluginOpts);
 
   if (opts.check) {
-    clack.log.step("--- original ---");
+    clack.log.step('--- original ---');
     console.log(originalSource);
-    clack.log.step("--- new ---");
+    clack.log.step('--- new ---');
     console.log(newSource);
-    clack.outro("Dry-run complete. No files were changed.");
+    clack.outro('Dry-run complete. No files were changed.');
     return;
   }
 
-  fs.writeFileSync(configPath, newSource, "utf-8");
+  fs.writeFileSync(configPath, newSource, 'utf-8');
 
   if (!opts.quiet) {
     clack.log.success(`Updated ${relConfig}`);
@@ -250,12 +249,12 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
 
   clack.outro(
     [
-      "nextqr is configured.",
-      "",
-      "Run your dev server as usual:",
-      "  next dev",
-      "",
-      "QR codes will be printed automatically when the server is ready.",
-    ].join("\n"),
+      'nextqr is configured.',
+      '',
+      'Run your dev server as usual:',
+      `  ${pm} run dev`,
+      '',
+      'QR codes will be printed automatically when the server is ready.',
+    ].join('\n')
   );
 }

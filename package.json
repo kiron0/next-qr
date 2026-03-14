@@ -1,6 +1,6 @@
 {
   "name": "nextqr",
-  "version": "0.0.3",
+  "version": "1.0.0",
   "description": "QR code generator for LAN URLs in Next.js dev server",
   "source": "src/index.ts",
   "main": "dist/require.js",
@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
-    "prettier": "^3.6.2",
+    "prettier": "^3.8.1",
     "terser": "^5.46.0",
     "tsup": "^8.5.0",
     "typescript": "^5.8.3",

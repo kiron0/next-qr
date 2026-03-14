@@ -1,53 +1,39 @@
-import { defineConfig } from "tsup";
+import { defineConfig, type Options } from 'tsup';
+
+const commonOptions: Pick<
+  Options,
+  'minify' | 'platform' | 'target' | 'treeshake' | 'esbuildOptions'
+> = {
+  minify: 'terser',
+  platform: 'node',
+  target: 'node18',
+  treeshake: true,
+  esbuildOptions(options) {
+    options.drop = ['debugger'];
+  },
+};
 
 export default defineConfig([
   {
-    entry: ["./src/index.ts"],
-    format: ["esm"],
+    ...commonOptions,
+    entry: ['src/index.ts'],
+    format: ['esm'],
     dts: true,
     clean: true,
-    minify: "terser",
-    platform: "node",
     sourcemap: true,
-    target: "node18",
-    treeshake: true,
-    noExternal: ["uqr"],
-    esbuildOptions(options) {
-      options.drop = ["debugger"];
-    },
+    noExternal: ['uqr'],
   },
   {
+    ...commonOptions,
     entry: {
-      require: "./src/require.cts",
+      require: 'src/require.cts',
+      'cli/index': 'src/cli/index.ts',
     },
-    format: ["cjs"],
-    clean: false,
+    format: ['cjs'],
     dts: false,
-    minify: "terser",
-    platform: "node",
+    clean: false,
     sourcemap: true,
-    target: "node18",
-    treeshake: true,
-    noExternal: ["uqr"],
-    esbuildOptions(options) {
-      options.drop = ["debugger"];
-    },
-  },
-  {
-    entry: {
-      "cli/index": "./src/cli/index.ts",
-    },
-    format: ["cjs"],
-    clean: false,
-    dts: false,
-    minify: "terser",
-    platform: "node",
-    sourcemap: false,
-    target: "node18",
-    treeshake: true,
-    external: ["commander", "@clack/prompts"],
-    esbuildOptions(options) {
-      options.drop = ["debugger"];
-    },
+    external: ['commander', '@clack/prompts'],
+    noExternal: ['uqr'],
   },
 ]);

@@ -4,13 +4,32 @@ package-lock.json
 bun.lock
 .github
 
-fix-shebang.js
-
 .env
 .DS_Store
 
 tsconfig.json
+tsconfig.test.json
 tsup.config.ts
+vitest.config.ts
 
+tests/
 *.test.ts
 *.md
+*.bench.ts
+*.fixture.ts
+*.helper.ts
+*.util.ts
+*.type.ts
+*.interface.ts
+*.enum.ts
+*.constant.ts
+*.config.ts
+
+# Environment variables
+.env
+
+# OS files
+.DS_Store
+
+# Git files
+.gitignore

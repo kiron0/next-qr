@@ -1,14 +1,15 @@
-import os from "os";
-import { encode } from "uqr";
-import type { PluginOptions, QRCodeLogger } from "../types";
+import os from 'os';
+import { encode } from 'uqr';
+import { printThanksMessage } from '../cli/messages';
+import type { PluginOptions, QRCodeLogger } from '../types';
 
 const DEFAULT_LOGGER: QRCodeLogger = console;
-const LINK_LOCAL_PREFIX = "169.254.";
+const LINK_LOCAL_PREFIX = '169.254.';
 const MARGIN = 0;
 
 function normalizePath(pathname?: string): string {
-  if (!pathname || pathname === "/") return "";
-  return pathname.startsWith("/") ? pathname : `/${pathname}`;
+  if (!pathname || pathname === '/') return '';
+  return pathname.startsWith('/') ? pathname : `/${pathname}`;
 }
 
 function getLogger(logger?: QRCodeLogger): QRCodeLogger {
@@ -29,40 +30,36 @@ export function renderQR(url: string): string {
 
   const lines: string[] = [];
   const w = size + MARGIN * 2;
-  const blank = " ".repeat(w);
+  const blank = ' '.repeat(w);
   lines.push(blank);
   for (let row = -MARGIN; row < size + MARGIN; row += 2) {
-    let line = "";
+    let line = '';
     for (let col = -MARGIN; col < size + MARGIN; col++) {
       const top = isDark(row, col);
       const bot = isDark(row + 1, col);
-      if (top && bot) line += "\u2588";
-      else if (top) line += "\u2580";
-      else if (bot) line += "\u2584";
-      else line += " ";
+      if (top && bot) line += '\u2588';
+      else if (top) line += '\u2580';
+      else if (bot) line += '\u2584';
+      else line += ' ';
     }
     lines.push(line);
   }
   lines.push(blank);
-  return lines.join("\n");
+  return lines.join('\n');
 }
 
 export function getLocalNetworkUrls(
   port: number,
-  options: Pick<PluginOptions, "path" | "protocol"> = {},
+  options: Pick<PluginOptions, 'path' | 'protocol'> = {}
 ): string[] {
   const interfaces = os.networkInterfaces();
   const urls = new Set<string>();
-  const protocol = options.protocol ?? "http";
+  const protocol = options.protocol ?? 'http';
   const pathname = normalizePath(options.path);
 
   for (const name of Object.keys(interfaces)) {
     for (const iface of interfaces[name] || []) {
-      if (
-        iface.family === "IPv4" &&
-        !iface.internal &&
-        isReachableIPv4(iface.address)
-      ) {
+      if (iface.family === 'IPv4' && !iface.internal && isReachableIPv4(iface.address)) {
         urls.add(`${protocol}://${iface.address}:${port}${pathname}`);
       }
     }
@@ -71,10 +68,7 @@ export function getLocalNetworkUrls(
   return Array.from(urls).sort((left, right) => left.localeCompare(right));
 }
 
-export function printQRCodes(
-  port: number,
-  options: PluginOptions = {},
-): string[] {
+export function printQRCodes(port: number, options: PluginOptions = {}): string[] {
   if (options.enabled === false) {
     return [];
   }
@@ -87,17 +81,17 @@ export function printQRCodes(
   }
 
   if (urls.length === 0) {
-    logger.warn?.("[nextqr] No local network IPv4 addresses found.");
+    logger.warn?.('[nextqr] No local network IPv4 addresses found.');
     return [];
   }
 
-  logger.log("Visit your Next.js app on mobile:");
+  logger.log('');
+  logger.log('Visit your Next.js app on mobile:');
   for (const url of urls) {
     logger.log(renderQR(url));
   }
-
-  console.log("Thanks for using nextqr!");
-  console.log("\n");
+  printThanksMessage();
+  logger.log('');
 
   return urls;
 }

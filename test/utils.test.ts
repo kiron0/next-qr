@@ -1,20 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { uqrEncode, networkInterfaces } = vi.hoisted(() => ({
   uqrEncode: vi.fn(),
   networkInterfaces: vi.fn(),
 }));
 
-vi.mock("os", () => ({
+vi.mock('os', () => ({
   default: { networkInterfaces },
   networkInterfaces,
 }));
 
-vi.mock("uqr", () => ({
+vi.mock('uqr', () => ({
   encode: uqrEncode,
 }));
 
-import { getLocalNetworkUrls, printQRCodes, renderQR } from "../src/utils";
+import { getLocalNetworkUrls, printQRCodes, renderQR } from '../src/utils';
 
 function fakeUqr(size: number, dark = true) {
   const row = Array.from<boolean>({ length: size }).fill(dark);
@@ -26,63 +26,61 @@ function fakeUqr(size: number, dark = true) {
   };
 }
 
-describe("getLocalNetworkUrls", () => {
+describe('getLocalNetworkUrls', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("returns sorted reachable IPv4 LAN URLs with protocol and path", () => {
+  it('returns sorted reachable IPv4 LAN URLs with protocol and path', () => {
     networkInterfaces.mockReturnValue({
       en0: [
-        { family: "IPv4", internal: false, address: "192.168.0.15" },
-        { family: "IPv4", internal: false, address: "10.0.0.8" },
-        { family: "IPv4", internal: false, address: "169.254.10.2" },
-        { family: "IPv6", internal: false, address: "fe80::1" },
+        { family: 'IPv4', internal: false, address: '192.168.0.15' },
+        { family: 'IPv4', internal: false, address: '10.0.0.8' },
+        { family: 'IPv4', internal: false, address: '169.254.10.2' },
+        { family: 'IPv6', internal: false, address: 'fe80::1' },
       ],
-      lo0: [{ family: "IPv4", internal: true, address: "127.0.0.1" }],
-      bridge0: [{ family: "IPv4", internal: false, address: "10.0.0.8" }],
+      lo0: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
+      bridge0: [{ family: 'IPv4', internal: false, address: '10.0.0.8' }],
     });
 
-    expect(
-      getLocalNetworkUrls(3000, { path: "preview", protocol: "https" }),
-    ).toEqual([
-      "https://10.0.0.8:3000/preview",
-      "https://192.168.0.15:3000/preview",
+    expect(getLocalNetworkUrls(3000, { path: 'preview', protocol: 'https' })).toEqual([
+      'https://10.0.0.8:3000/preview',
+      'https://192.168.0.15:3000/preview',
     ]);
   });
 });
 
-describe("renderQR", () => {
+describe('renderQR', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("produces compact half-block output of correct height (MARGIN=0)", () => {
+  it('produces compact half-block output of correct height', () => {
     const size = 21;
     uqrEncode.mockReturnValue(fakeUqr(size));
-    const output = renderQR("http://example.com");
-    const lines = output.split("\n");
+    const output = renderQR('http://example.com');
+    const lines = output.split('\n');
     const expected = 2 + Math.ceil(size / 2);
     expect(lines).toHaveLength(expected);
   });
 
-  it("dark cells produce half-block characters", () => {
+  it('dark cells produce half-block characters', () => {
     const size = 1;
     uqrEncode.mockReturnValue(fakeUqr(size, true));
-    const output = renderQR("http://example.com");
-    const lines = output.split("\n");
+    const output = renderQR('http://example.com');
+    const lines = output.split('\n');
     const dataLine = lines[1]!;
     expect(dataLine).toMatch(/[\u2580\u2584\u2588]/);
   });
 });
 
-describe("printQRCodes", () => {
+describe('printQRCodes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     uqrEncode.mockReturnValue(fakeUqr(21));
   });
 
-  it("returns early when disabled", () => {
+  it('returns early when disabled', () => {
     const logger = { log: vi.fn(), warn: vi.fn() };
     expect(printQRCodes(3000, { enabled: false, logger })).toEqual([]);
     expect(logger.log).not.toHaveBeenCalled();
@@ -90,33 +88,40 @@ describe("printQRCodes", () => {
     expect(uqrEncode).not.toHaveBeenCalled();
   });
 
-  it("filters URLs, prints QR codes, and returns the final URL list", () => {
+  it('filters URLs, prints QR codes, and returns the final URL list', () => {
     networkInterfaces.mockReturnValue({
       en0: [
-        { family: "IPv4", internal: false, address: "192.168.1.20" },
-        { family: "IPv4", internal: false, address: "10.0.0.4" },
+        { family: 'IPv4', internal: false, address: '192.168.1.20' },
+        { family: 'IPv4', internal: false, address: '10.0.0.4' },
       ],
     });
 
+    const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const logger = { log: vi.fn(), warn: vi.fn() };
 
     const urls = printQRCodes(3000, {
-      filter: (url) => url.includes("192.168."),
+      filter: (url) => url.includes('192.168.'),
       logger,
-      path: "/demo",
+      path: '/demo',
     });
 
-    expect(urls).toEqual(["http://192.168.1.20:3000/demo"]);
+    expect(urls).toEqual(['http://192.168.1.20:3000/demo']);
     expect(uqrEncode).toHaveBeenCalledTimes(1);
-    expect(uqrEncode).toHaveBeenCalledWith("http://192.168.1.20:3000/demo");
-    expect(logger.log).toHaveBeenCalled();
+    expect(uqrEncode).toHaveBeenCalledWith('http://192.168.1.20:3000/demo');
+    expect(logger.log).toHaveBeenNthCalledWith(1, '');
+    expect(logger.log).toHaveBeenNthCalledWith(2, 'Visit your Next.js app on mobile:');
+    expect(String(logger.log.mock.calls[2]?.[0])).toMatch(/[\u2580\u2584\u2588]/);
+    expect(logger.log).toHaveBeenNthCalledWith(4, '');
     expect(logger.warn).not.toHaveBeenCalled();
+    expect(consoleLogSpy).toHaveBeenNthCalledWith(1, '');
+    expect(consoleLogSpy).toHaveBeenNthCalledWith(2, 'Thanks for using nextqr!');
+    consoleLogSpy.mockRestore();
   });
 
-  it("warns when no usable LAN address exists", () => {
+  it('warns when no usable LAN address exists', () => {
     networkInterfaces.mockReturnValue({
-      lo0: [{ family: "IPv4", internal: true, address: "127.0.0.1" }],
-      en0: [{ family: "IPv4", internal: false, address: "169.254.1.5" }],
+      lo0: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
+      en0: [{ family: 'IPv4', internal: false, address: '169.254.1.5' }],
     });
 
     const logger = { log: vi.fn(), warn: vi.fn() };
@@ -124,7 +129,7 @@ describe("printQRCodes", () => {
     expect(printQRCodes(3000, { logger })).toEqual([]);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(String(logger.warn.mock.calls[0]?.[0])).toContain(
-      "No local network IPv4 addresses found.",
+      'No local network IPv4 addresses found.'
     );
     expect(uqrEncode).not.toHaveBeenCalled();
   });

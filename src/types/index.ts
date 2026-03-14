@@ -8,13 +8,13 @@ export interface PluginOptions {
   filter?: (url: string) => boolean;
   logger?: QRCodeLogger;
   path?: string;
-  protocol?: "http" | "https";
+  protocol?: 'http' | 'https';
 }
 
 export interface NextQRCodePluginOptions extends PluginOptions {
   once?: boolean;
   port?: number;
-  bundler?: "webpack" | "turbopack" | "auto";
+  bundler?: 'webpack' | 'turbopack' | 'auto';
   startupDelay?: number;
   startupTimeout?: number;
 }
