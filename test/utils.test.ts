@@ -152,7 +152,7 @@ describe('printQRCodes', () => {
     expect(uqrEncode).toHaveBeenNthCalledWith(1, 'http://192.168.1.20:3000/demo');
     expect(logger.log).toHaveBeenNthCalledWith(1, '');
     expect(logger.log).toHaveBeenNthCalledWith(2, 'Visit your Next.js app on mobile:');
-    expect(logger.log).toHaveBeenNthCalledWith(3, '[en0] http://192.168.1.20:3000/demo');
+    expect(logger.log).toHaveBeenNthCalledWith(3, 'http://192.168.1.20:3000/demo');
     expect(logger.log).toHaveBeenNthCalledWith(4, renderQR('http://192.168.1.20:3000/demo'));
     expect(logger.log).toHaveBeenNthCalledWith(5, '');
     expect(logger.log).toHaveBeenNthCalledWith(6, 'Thanks for using next-qr!');
@@ -174,8 +174,8 @@ describe('printQRCodes', () => {
     });
 
     expect(urls).toEqual(['http://192.168.1.20:3000', 'http://10.0.0.4:3000']);
-    expect(logger.log).toHaveBeenNthCalledWith(3, '[wlan0] http://192.168.1.20:3000 (recommended)');
-    expect(logger.log).toHaveBeenNthCalledWith(5, '[eth0] http://10.0.0.4:3000');
+    expect(logger.log).toHaveBeenNthCalledWith(3, 'http://192.168.1.20:3000 (recommended)');
+    expect(logger.log).toHaveBeenNthCalledWith(5, 'http://10.0.0.4:3000');
   });
 
   it('does not mark a URL as recommended unless a preference was provided', () => {
@@ -188,8 +188,8 @@ describe('printQRCodes', () => {
 
     printQRCodes(3000, { logger });
 
-    expect(logger.log).not.toHaveBeenCalledWith('[eth0] http://10.0.0.4:3000 (recommended)');
-    expect(logger.log).not.toHaveBeenCalledWith('[wlan0] http://192.168.1.20:3000 (recommended)');
+    expect(logger.log).not.toHaveBeenCalledWith('http://10.0.0.4:3000 (recommended)');
+    expect(logger.log).not.toHaveBeenCalledWith('http://192.168.1.20:3000 (recommended)');
   });
 
   it('keeps all output on the provided logger', () => {

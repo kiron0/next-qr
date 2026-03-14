@@ -200,7 +200,7 @@ export function printQRCodes(port: number, options: PluginOptions = {}): string[
       entry.url === preferredUrl
         ? ' (recommended)'
         : '';
-    logger.log(`[${entry.interfaceName}] ${entry.url}${preferredLabel}`);
+    logger.log(`${entry.url}${preferredLabel}`);
     logger.log(renderQR(entry.url));
   }
   printThanksMessage((...args: unknown[]) => logger.log(...args));
