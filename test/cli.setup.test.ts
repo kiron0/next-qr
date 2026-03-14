@@ -252,6 +252,20 @@ describe('injectWithQRCode', () => {
     expect(transformed).toContain('export default withQRCode(nextConfig, { port: 3400 });');
   });
 
+  it('supports TypeScript export-equals configs', () => {
+    const source = [
+      'const nextConfig = { reactStrictMode: true };',
+      '',
+      'export = nextConfig;',
+      '',
+    ].join('\n');
+
+    const transformed = injectWithQRCode(source, '/tmp/next.config.ts', { port: 3450 });
+
+    expect(transformed).toContain("import withQRCode from 'next-qr';");
+    expect(transformed).toContain('export = withQRCode(nextConfig, { port: 3450 });');
+  });
+
   it('detects when the config is already wrapped', () => {
     const source = [
       "import withQRCode from 'next-qr';",
@@ -311,6 +325,24 @@ describe('injectWithQRCode', () => {
     ].join('\n');
 
     expect(hasWithQRCodeSource(source, '/tmp/next.config.ts')).toBe(true);
+  });
+
+  it('detects and re-injects TypeScript export-equals wrappers', () => {
+    const source = [
+      "import withQRCode from 'next-qr';",
+      '',
+      'const nextConfig = { reactStrictMode: true };',
+      '',
+      'export = withQRCode(nextConfig, { port: 3000 });',
+      '',
+    ].join('\n');
+
+    expect(hasWithQRCodeSource(source, '/tmp/next.config.ts')).toBe(true);
+
+    const transformed = injectWithQRCode(source, '/tmp/next.config.ts', { port: 3460 }, true);
+
+    expect(transformed?.match(/import withQRCode from 'next-qr';/g)).toHaveLength(1);
+    expect(transformed).toContain('export = withQRCode(nextConfig, { port: 3460 });');
   });
 });
 

@@ -166,7 +166,7 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
 
   if (newSource === null) {
     clack.outro(
-      `Could not update ${relConfig}. Unsupported config export format; use an export default or module.exports assignment.`
+      `Could not update ${relConfig}. Unsupported config export format; use export default, export =, or a module.exports assignment.`
     );
     process.exitCode = 1;
     return;

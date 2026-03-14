@@ -1,3 +1,6 @@
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ORIGINAL_ARGV = [...process.argv];
@@ -107,6 +110,27 @@ function createManagedSpawnedChild() {
       handlers.get(event)?.(...args);
     },
   };
+}
+
+async function runDetachedWatcherProcess(
+  script: string,
+  env: NodeJS.ProcessEnv
+): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  const { spawn: actualSpawn } = await vi.importActual<typeof import('node:child_process')>(
+    'node:child_process'
+  );
+
+  return new Promise((resolve, reject) => {
+    const child = actualSpawn(process.execPath, ['--input-type=module', '-e', script], {
+      env,
+      stdio: 'pipe',
+    });
+
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      resolve({ code, signal });
+    });
+  });
 }
 
 describe('NextQRCodePlugin', () => {
@@ -375,6 +399,73 @@ describe('withQRCode', () => {
     expect(writeFileSync).toHaveBeenCalledTimes(1);
   });
 
+  it('executes the detached watcher script end-to-end with an explicit import target', async () => {
+    process.env.NODE_ENV = 'development';
+    const { withQRCode } = await loadPluginModule();
+    const actualFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const tempDir = actualFs.mkdtempSync(path.join(os.tmpdir(), 'next-qr-watcher-'));
+    const markerPath = path.join(tempDir, 'marker.json');
+    const modulePath = path.join(tempDir, 'watcher-target.mjs');
+
+    actualFs.writeFileSync(
+      modulePath,
+      [
+        "import fs from 'node:fs';",
+        `const markerPath = ${JSON.stringify(markerPath)};`,
+        'export function printQRCodes(port, options) {',
+        "  fs.writeFileSync(markerPath, JSON.stringify({ port, options }), 'utf8');",
+        "  return ['ok'];",
+        '}',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+
+    try {
+      withQRCode({}, { bundler: 'turbopack', startupDelay: 0, startupTimeout: 2_000 });
+
+      const spawnCall = spawn.mock.calls[0];
+      expect(spawnCall).toBeDefined();
+
+      const [_, args, options] = spawnCall!;
+      const script = (args as string[])[2]?.replace(
+        'const ready = await waitForPort();',
+        'const ready = true;'
+      );
+      const port = 4310;
+
+      expect(typeof script).toBe('string');
+      expect(port).toBeGreaterThan(0);
+
+      const env = {
+        ...(options as { env: NodeJS.ProcessEnv }).env,
+        NEXTQR_IMPORT_URL: pathToFileURL(modulePath).href,
+        NEXTQR_PORT: String(port),
+      };
+
+      const result = await runDetachedWatcherProcess(script!, env);
+
+      expect(result).toEqual({ code: 0, signal: null });
+      expect(actualFs.existsSync(markerPath)).toBe(true);
+      expect(JSON.parse(actualFs.readFileSync(markerPath, 'utf8'))).toEqual({
+        options: {
+          enabled: undefined,
+          excludeHosts: undefined,
+          hostFamily: undefined,
+          includeHosts: undefined,
+          once: undefined,
+          path: undefined,
+          port: undefined,
+          preferInterface: undefined,
+          protocol: undefined,
+        },
+        port,
+      });
+    } finally {
+      actualFs.rmSync(tempDir, { force: true, recursive: true });
+    }
+  }, 15_000);
+
   it('passes the command-line port to the Turbopack watcher', async () => {
     process.env.NODE_ENV = 'development';
     process.argv = [...ORIGINAL_ARGV, '--port', '4300'];
@@ -455,6 +546,37 @@ describe('withQRCode', () => {
         startupTimeout: 10,
       })
     );
+  });
+
+  it('falls back to the in-process watcher when self import resolution is unavailable', async () => {
+    process.env.NODE_ENV = 'development';
+    vi.doMock('node:module', () => ({
+      createRequire: () => ({
+        resolve: () => {
+          throw new Error('unresolvable');
+        },
+      }),
+    }));
+
+    const { withQRCode } = await loadPluginModule();
+
+    withQRCode({}, { bundler: 'turbopack', startupDelay: 0, startupTimeout: 10 });
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(spawn).not.toHaveBeenCalled();
+    expect(printQRCodes).toHaveBeenCalledTimes(1);
+    expect(printQRCodes).toHaveBeenCalledWith(
+      3000,
+      expect.objectContaining({
+        bundler: 'turbopack',
+        startupDelay: 0,
+        startupTimeout: 10,
+      })
+    );
+
+    vi.doUnmock('node:module');
   });
 
   it('recovers when in-process Turbopack printing throws', async () => {

@@ -491,7 +491,11 @@ if (!ready) {
   process.exit(1);
 }
 
-const mod = importTarget ? await import(importTarget) : await import("next-qr");
+if (!importTarget) {
+  throw new Error("[next-qr] Missing runtime entry for the Turbopack watcher.");
+}
+
+const mod = await import(importTarget);
 const api =
   typeof mod.printQRCodes === "function"
     ? mod
@@ -570,7 +574,7 @@ function scheduleTurbopackPrint(port: number, options: NextQRCodePluginOptions):
 
   warnUnsupportedTurbopackOptions(options);
 
-  if (!hasSerializableWatcherOptions(options)) {
+  if (!hasSerializableWatcherOptions(options) || selfImportUrl === null) {
     printedRuns.add(scheduleKey);
     scheduleInProcessTurbopackPrint(port, options, scheduleKey);
     return;

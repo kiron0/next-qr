@@ -75,7 +75,7 @@ npm run dev
 
 When the dev server is reachable, `next-qr` prints local network URLs and QR codes to the terminal.
 
-In monorepos, runtime detection follows the calling `next.config.*` file instead of relying only on the current working directory, and the detached Turbopack watcher reuses the current package entry instead of re-resolving `next-qr` from its own `cwd`.
+In monorepos, runtime detection follows the calling `next.config.*` file instead of relying only on the current working directory, and the detached Turbopack watcher reuses the current package entry instead of re-resolving `next-qr` from its own `cwd`. If that runtime entry cannot be resolved, `next-qr` falls back to the in-process watcher path.
 
 ## CLI
 

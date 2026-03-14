@@ -34,6 +34,7 @@ type ConfigTarget = {
   expression: ts.Expression;
   replaceNode: ts.Node;
   wrapWithExportDefault?: boolean;
+  wrapWithExportEquals?: boolean;
 };
 
 type ExpressionBindings = Map<string, ts.Expression>;
@@ -372,10 +373,18 @@ function getWithQRCodeReference(
 
 function getConfigTarget(sourceFile: ts.SourceFile): ConfigTarget | null {
   for (const statement of sourceFile.statements) {
-    if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+    if (ts.isExportAssignment(statement)) {
+      if (!statement.isExportEquals) {
+        return {
+          expression: statement.expression,
+          replaceNode: statement.expression,
+        };
+      }
+
       return {
         expression: statement.expression,
-        replaceNode: statement.expression,
+        replaceNode: statement,
+        wrapWithExportEquals: true,
       };
     }
 
@@ -757,6 +766,8 @@ export function injectWithQRCode(
   const wrappedExpression =
     target.wrapWithExportDefault && replacementTarget === target.replaceNode
       ? `export default ${wrappedCall};`
+      : target.wrapWithExportEquals && replacementTarget === target.replaceNode
+        ? `export = ${wrappedCall};`
       : wrappedCall;
   const updatedSource = `${source.slice(
     0,
