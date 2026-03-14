@@ -16,7 +16,6 @@ vi.mock("uqr", () => ({
 
 import { getLocalNetworkUrls, printQRCodes, renderQR } from "../src/utils";
 
-// Build a fake uqr result: data[row][col] = all dark when dark=true.
 function fakeUqr(size: number, dark = true) {
   const row = Array.from<boolean>({ length: size }).fill(dark);
   return {
@@ -63,7 +62,6 @@ describe("renderQR", () => {
     uqrEncode.mockReturnValue(fakeUqr(size));
     const output = renderQR("http://example.com");
     const lines = output.split("\n");
-    // blank + ceil(size/2) data rows + blank
     const expected = 2 + Math.ceil(size / 2);
     expect(lines).toHaveLength(expected);
   });
@@ -73,7 +71,6 @@ describe("renderQR", () => {
     uqrEncode.mockReturnValue(fakeUqr(size, true));
     const output = renderQR("http://example.com");
     const lines = output.split("\n");
-    // MARGIN=0: index 0 blank, index 1 data row; 1x1 matrix => ▀ (U+2580) or █
     const dataLine = lines[1]!;
     expect(dataLine).toMatch(/[\u2580\u2584\u2588]/);
   });

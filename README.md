@@ -2,12 +2,16 @@
 
 Print QR codes for your local Next.js dev server so phones and tablets on the same Wi-Fi can open it instantly.
 
-## What it fixes
+## Features
 
-- Prints local network URLs as QR codes during `next dev`
-- Avoids duplicate QR output across repeated Webpack rebuilds
-- Preserves your existing `webpack(...)` config instead of replacing it
-- Works without requiring `webpack` types in the package itself
+- Prints reachable LAN URLs as terminal QR codes during `next dev`
+- Supports both Webpack and Turbopack development flows
+- Preserves an existing `webpack(...)` function instead of replacing it
+- Avoids duplicate plugin registration in Webpack mode
+- Prints once by default and can be configured to print on every rebuild
+- Supports custom `port`, `path`, `protocol`, `filter`, and `logger`
+- Exposes `withQRCode`, `NextQRCodePlugin`, `printQRCodes`, and `getLocalNetworkUrls`
+- Includes a CLI with `init` and `doctor` commands
 
 ## Install
 
@@ -15,15 +19,21 @@ Print QR codes for your local Next.js dev server so phones and tablets on the sa
 bun add -D nextqr
 ```
 
-or
-
 ```bash
 npm install -D nextqr
 ```
 
-## How to use it
+```bash
+pnpm add -D nextqr
+```
 
-This package injects a Webpack plugin into your Next.js development config and prints QR codes after the dev server compiles.
+```bash
+yarn add -D nextqr
+```
+
+`next` `>=12` is required.
+
+## Quick Start
 
 Use it in `next.config.ts`:
 
@@ -42,14 +52,12 @@ Use it in `next.config.mjs`:
 ```js
 import withQRCode from "nextqr";
 
-const nextConfig = {
+export default withQRCode({
   reactStrictMode: true,
-};
-
-export default withQRCode(nextConfig);
+});
 ```
 
-Use it in `next.config.js`:
+Use it in `next.config.js` or `next.config.cjs`:
 
 ```js
 const withQRCode = require("nextqr");
@@ -65,108 +73,59 @@ Then run your dev server:
 npm run dev
 ```
 
-Once Next.js finishes compiling, scan the QR code from your terminal on a phone connected to the same Wi-Fi.
+When the dev server is reachable, `nextqr` prints local network URLs and QR codes to the terminal.
 
-## Pass options
+## CLI
 
-```ts
-import withQRCode from "nextqr";
+The package ships with a `nextqr` binary.
 
-export default withQRCode(
-  {
-    reactStrictMode: true,
-  },
-  {
-    path: "/",
-    port: 3000,
-    protocol: "http",
-    small: true,
-    filter: (url) => url.includes("192.168."),
-  },
-);
+Initialize the current Next.js project:
+
+```bash
+nextqr init
 ```
 
-Example with a specific route:
+Available flags:
 
-```ts
-import withQRCode from "nextqr";
+- `--skip` skips the confirmation prompt
+- `--force` re-injects `withQRCode` if it is already present
+- `--check` shows the planned config change without writing files
+- `--quiet` reduces non-essential output
 
-export default withQRCode(
-  {},
-  {
-    path: "/login",
-    port: 3000,
-  },
-);
+Validate project setup:
+
+```bash
+nextqr doctor
 ```
 
-Example with a custom filter:
+`doctor` checks:
 
-```ts
-import withQRCode from "nextqr";
+- whether the current directory is a Next.js project
+- whether the installed Next.js version is supported
+- whether `nextqr` is installed
+- whether a `next.config.*` file exists
+- whether `withQRCode` is present in the config
 
-export default withQRCode(
-  {},
-  {
-    filter: (url) => url.includes("192.168."),
-  },
-);
-```
+## Bundler Behavior
 
-## Important
+`withQRCode()` detects the dev bundler automatically.
 
-- This package is for development only.
-- It hooks into Webpack, so it needs the Webpack-based Next.js dev server.
-- If you are running Turbopack, this package will not execute.
+It prefers Turbopack when:
 
-## API
+- `bundler: "turbopack"` is passed
+- `--turbopack` or `--turbo` is present in `process.argv`
+- `nextConfig.turbopack` is defined
+- the installed Next.js major version is `16` or newer
 
-### `withQRCode(nextConfig, options?)`
+It prefers Webpack when:
 
-Wraps your Next.js config and injects the QR code plugin only in development.
+- `bundler: "webpack"` is passed
+- `--webpack` is present in `process.argv`
+- the config already has a `webpack(...)` function
 
-### `new NextQRCodePlugin(options?)`
+In Webpack mode, `nextqr` injects `NextQRCodePlugin` into dev builds.
 
-Use the plugin directly if you already manage Webpack plugins yourself.
-
-```ts
-import { NextQRCodePlugin } from "nextqr";
-
-export default {
-  webpack(config, { dev }) {
-    if (dev) {
-      config.plugins.push(new NextQRCodePlugin({ port: 3000 }));
-    }
-
-    return config;
-  },
-};
-```
-
-### `printQRCodes(port, options?)`
-
-Prints QR codes manually and returns the generated LAN URLs.
-
-```ts
-import { printQRCodes } from "nextqr";
-
-printQRCodes(3000, {
-  path: "/dashboard",
-});
-```
-
-### `getLocalNetworkUrls(port, options?)`
-
-Returns the generated LAN URLs without printing them.
-
-```ts
-import { getLocalNetworkUrls } from "nextqr";
-
-const urls = getLocalNetworkUrls(3000, {
-  protocol: "http",
-  path: "/",
-});
-```
+In Turbopack mode, `nextqr` starts a small detached watcher that waits for the dev server port and then prints QR codes.
 
 ## Options
 
@@ -182,12 +141,134 @@ type NextQRCodePluginOptions = {
   path?: string;
   port?: number;
   protocol?: "http" | "https";
-  small?: boolean;
+  bundler?: "webpack" | "turbopack" | "auto";
+  startupDelay?: number;
+  startupTimeout?: number;
 };
+```
+
+Notes:
+
+- `enabled` disables the integration entirely
+- `once` defaults to `true`
+- `port` falls back to `process.env.PORT`, then `3000`
+- `path` is appended to every generated LAN URL
+- `protocol` defaults to `"http"`
+- `startupDelay` and `startupTimeout` are only used in Turbopack mode
+- `filter` and `logger` are only fully supported in Webpack/manual mode; Turbopack ignores them because the watcher only accepts serializable options
+
+## Examples
+
+Custom route and protocol:
+
+```ts
+import withQRCode from "nextqr";
+
+export default withQRCode(
+  {
+    reactStrictMode: true,
+  },
+  {
+    path: "/login",
+    port: 3000,
+    protocol: "https",
+  },
+);
+```
+
+Force Webpack mode:
+
+```ts
+import withQRCode from "nextqr";
+
+export default withQRCode(
+  {},
+  {
+    bundler: "webpack",
+  },
+);
+```
+
+Tune Turbopack readiness timing:
+
+```ts
+import withQRCode from "nextqr";
+
+export default withQRCode(
+  {},
+  {
+    bundler: "turbopack",
+    startupDelay: 500,
+    startupTimeout: 20000,
+  },
+);
+```
+
+Filter which LAN URL is printed:
+
+```ts
+import withQRCode from "nextqr";
+
+export default withQRCode(
+  {},
+  {
+    filter: (url) => url.includes("192.168."),
+  },
+);
+```
+
+## API
+
+### `withQRCode(nextConfig, options?)`
+
+Wraps a Next.js config and enables QR code printing in development.
+
+### `new NextQRCodePlugin(options?)`
+
+Use the plugin directly if you manage Webpack plugins yourself.
+
+```ts
+import { NextQRCodePlugin } from "nextqr";
+
+export default {
+  webpack(config, { dev }) {
+    if (dev) {
+      config.plugins ??= [];
+      config.plugins.push(new NextQRCodePlugin({ port: 3000 }));
+    }
+
+    return config;
+  },
+};
+```
+
+### `printQRCodes(port, options?)`
+
+Prints QR codes immediately and returns the generated URLs.
+
+```ts
+import { printQRCodes } from "nextqr";
+
+printQRCodes(3000, {
+  path: "/dashboard",
+});
+```
+
+### `getLocalNetworkUrls(port, options?)`
+
+Returns LAN URLs without printing anything.
+
+```ts
+import { getLocalNetworkUrls } from "nextqr";
+
+const urls = getLocalNetworkUrls(3000, {
+  protocol: "http",
+  path: "/",
+});
 ```
 
 ## Notes
 
-- The package prints reachable non-internal IPv4 addresses.
-- Link-local addresses such as `169.254.x.x` are skipped.
-- If `port` is omitted, the plugin falls back to `process.env.PORT` and then `3000`.
+- Only non-internal IPv4 addresses are used
+- Link-local addresses such as `169.254.x.x` are skipped
+- The package is intended for development workflows, not production runtime use

@@ -1,11 +1,9 @@
-import chalk from "chalk";
 import os from "os";
 import { encode } from "uqr";
 import type { PluginOptions, QRCodeLogger } from "../types";
 
 const DEFAULT_LOGGER: QRCodeLogger = console;
 const LINK_LOCAL_PREFIX = "169.254.";
-/** No margin for a more compact QR (small is the only mode). */
 const MARGIN = 0;
 
 function normalizePath(pathname?: string): string {
@@ -21,10 +19,6 @@ function isReachableIPv4(address: string): boolean {
   return !address.startsWith(LINK_LOCAL_PREFIX);
 }
 
-/**
- * Render a URL as a compact terminal QR using half-blocks (▀ ▄ █).
- * Two module rows per terminal line for a small, square output.
- */
 export function renderQR(url: string): string {
   const { data, size } = encode(url);
 
@@ -42,9 +36,9 @@ export function renderQR(url: string): string {
     for (let col = -MARGIN; col < size + MARGIN; col++) {
       const top = isDark(row, col);
       const bot = isDark(row + 1, col);
-      if (top && bot) line += "\u2588"; // █
-      else if (top) line += "\u2580";   // ▀
-      else if (bot) line += "\u2584";   // ▄
+      if (top && bot) line += "\u2588";
+      else if (top) line += "\u2580";
+      else if (bot) line += "\u2584";
       else line += " ";
     }
     lines.push(line);
@@ -93,15 +87,13 @@ export function printQRCodes(
   }
 
   if (urls.length === 0) {
-    logger.warn?.(
-      chalk.yellow("[nextqr] No local network IPv4 addresses found."),
-    );
+    logger.warn?.("[nextqr] No local network IPv4 addresses found.");
     return [];
   }
 
-  logger.log(chalk.green("Visit your Next.js app on mobile:"));
+  logger.log("Visit your Next.js app on mobile:");
   for (const url of urls) {
-    logger.log(chalk.cyan(`\n${url}`));
+    logger.log(`\n${url}`);
     logger.log(renderQR(url));
   }
 

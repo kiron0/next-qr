@@ -105,7 +105,7 @@ export function runDoctor(): void {
 
   let allPassed = true;
   for (const check of checks) {
-    const icon = check.pass ? "\u2714" : "\u2718"; // ✔ / ✘
+    const icon = check.pass ? "\u2714" : "\u2718";
     const status = check.pass ? "pass" : "FAIL";
     console.log(`  ${icon}  ${check.label}  [${status}]`);
     if (check.detail) {

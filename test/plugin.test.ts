@@ -166,7 +166,6 @@ describe("withQRCode", () => {
         reactStrictMode: true,
         webpack: existingWebpack,
       },
-      // Explicit webpack override needed because Next.js 16 auto-selects turbopack.
       { port: 3333, bundler: "webpack" },
     );
 
@@ -214,9 +213,7 @@ describe("withQRCode", () => {
     expect(result).toHaveProperty("turbopack");
   });
 
-  it("auto-detects turbopack for Next.js >= 16 via getNextMajor (regression test for match[0] fix)", async () => {
-    // readFileSync is mocked to return next: "16.1.6" — after the match[0] fix
-    // getNextMajor() correctly returns 16, triggering turbopack auto-detection.
+  it("auto-detects turbopack for Next.js >= 16", async () => {
     process.env.NODE_ENV = "development";
 
     const { withQRCode } = await loadPluginModule();

@@ -11,7 +11,6 @@ program
   .version(
     (() => {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
         return (require("../../package.json") as { version: string }).version;
       } catch {
         return "0.0.0";
@@ -65,7 +64,6 @@ program
     }
   });
 
-// Graceful exit on Ctrl-C / SIGTERM
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
     console.log("\nAborted.");

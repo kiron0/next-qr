@@ -21,6 +21,13 @@ type WebpackContext = {
   dev: boolean;
 };
 
+type WebpackTransformContext = WebpackContext & Record<string, unknown>;
+
+type WebpackTransform = (
+  config: WebpackLikeConfig,
+  context: WebpackTransformContext,
+) => WebpackLikeConfig | void;
+
 type CompilerLike = {
   hooks: {
     done: {
@@ -58,7 +65,6 @@ function getNextMajor(): number | null {
   if (typeof nextVersion !== "string") return null;
 
   const match = nextVersion.match(/\d+/);
-  // match[0] is the first sequence of digits (the major version number).
   return match ? parseInt(match[0], 10) : null;
 }
 
@@ -141,7 +147,6 @@ function getRunKey(port: number, options: NextQRCodePluginOptions): string {
     path: options.path ?? "",
     port,
     protocol: options.protocol ?? "http",
-    small: options.small ?? true,
   });
 }
 
@@ -197,9 +202,7 @@ function shouldSkipExistingWatcher(lockPath: string): boolean {
   } catch {
     try {
       fs.unlinkSync(lockPath);
-    } catch {
-      // Ignore stale lock cleanup failures.
-    }
+    } catch {}
   }
 
   return false;
@@ -221,9 +224,7 @@ const cleanup = () => {
   if (!lockPath) return;
   try {
     fs.unlinkSync(lockPath);
-  } catch {
-    // Ignore cleanup errors.
-  }
+  } catch {}
 };
 
 process.on("exit", cleanup);
@@ -340,7 +341,6 @@ function scheduleTurbopackPrint(
           path: options.path,
           port: options.port,
           protocol: options.protocol,
-          small: options.small,
         }),
         NEXTQR_PORT: String(port),
         NEXTQR_STARTUP_DELAY: String(
@@ -365,9 +365,7 @@ function scheduleTurbopackPrint(
 
     try {
       fs.unlinkSync(lockPath);
-    } catch {
-      // Ignore cleanup failures if the watcher never started.
-    }
+    } catch {}
 
     process.stderr.write(
       `[nextqr] Failed to start the Turbopack QR watcher: ${err.message}\n`,
@@ -427,20 +425,20 @@ export function withQRCode<T extends NextConfig>(
     return { ...restNextConfig, turbopack: turbopackConfig } as T;
   }
 
-  const existingWebpack = nextConfig.webpack;
+  const existingWebpack = (nextConfig as T & { webpack?: WebpackTransform })
+    .webpack;
 
   return {
     ...nextConfig,
     ...(normalizedTurbopackConfig
       ? { turbopack: normalizedTurbopackConfig }
       : {}),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    webpack(config: WebpackLikeConfig, context: any) {
+    webpack(config: WebpackLikeConfig, context: WebpackTransformContext) {
       const nextWebpackConfig: WebpackLikeConfig = existingWebpack
         ? (existingWebpack(config, context) ?? config)
         : config;
 
-      if ((context as WebpackContext).dev) {
+      if (context.dev) {
         nextWebpackConfig.plugins ??= [];
 
         const alreadyRegistered = nextWebpackConfig.plugins.some(

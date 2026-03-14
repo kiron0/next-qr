@@ -14,19 +14,11 @@ import {
 } from "./setup-discovery";
 
 export interface InitOptions {
-  /** Only report what would change; do not write files. */
   check?: boolean;
-  /** Skip interactive prompts and use defaults. */
   skip?: boolean;
-  /** Remove any existing withQRCode wrapping then re-inject. */
   force?: boolean;
-  /** Suppress non-essential output. */
   quiet?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Package installation helpers
-// ---------------------------------------------------------------------------
 
 function isPackageInstalled(cwd: string): boolean {
   const pkgPath = path.join(cwd, "package.json");
@@ -78,10 +70,6 @@ async function ensurePackageInstalled(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Port detection from package.json scripts
-// ---------------------------------------------------------------------------
-
 function detectDevPort(cwd: string): number | null {
   const pkgPath = path.join(cwd, "package.json");
   if (!fs.existsSync(pkgPath)) return null;
@@ -96,10 +84,6 @@ function detectDevPort(cwd: string): number | null {
     return null;
   }
 }
-
-// ---------------------------------------------------------------------------
-// Force-strip existing withQRCode wrapping
-// ---------------------------------------------------------------------------
 
 function stripWithQRCode(source: string): string {
   let result = source
@@ -122,10 +106,6 @@ function stripWithQRCode(source: string): string {
   return result;
 }
 
-// ---------------------------------------------------------------------------
-// Code injection helpers
-// ---------------------------------------------------------------------------
-
 function buildImportLine(format: ConfigFormat): string {
   if (format === "cjs") return `const withQRCode = require('nextqr');`;
   return `import withQRCode from 'nextqr';`;
@@ -137,7 +117,6 @@ function buildOptionsSnippet(opts: NextQRCodePluginOptions): string {
   if (opts.path && opts.path !== "/") entries.push(`path: '${opts.path}'`);
   if (opts.protocol && opts.protocol !== "http")
     entries.push(`protocol: '${opts.protocol}'`);
-  // small is always true (compact QR); no option injected
   return entries.length === 0 ? "" : `, { ${entries.join(", ")} }`;
 }
 
@@ -178,16 +157,11 @@ function prependImport(source: string, importLine: string): string {
   return lines.join("\n");
 }
 
-// ---------------------------------------------------------------------------
-// Main entry
-// ---------------------------------------------------------------------------
-
 export async function runInit(opts: InitOptions = {}): Promise<void> {
   const cwd = process.cwd();
 
   clack.intro("nextqr init");
 
-  // 1. Validate Next.js project
   if (!isNextProject(cwd)) {
     clack.outro(
       "No Next.js project detected. Run this command inside a Next.js app directory.",
@@ -196,7 +170,6 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     return;
   }
 
-  // 2. Find the config file
   const configPath = findNextConfigFile(cwd);
   if (!configPath) {
     clack.outro(
@@ -215,7 +188,6 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     clack.log.info(`Package manager: ${pm}`);
   }
 
-  // 3. Check if already set up
   if (hasWithQRCode(configPath) && !opts.force) {
     clack.outro(
       `withQRCode is already present in ${relConfig}. Use --force to re-inject.`,
@@ -223,7 +195,6 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     return;
   }
 
-  // 4. Auto-detect port from dev script (no prompt)
   const scriptPort = detectDevPort(cwd);
   const pluginOpts: NextQRCodePluginOptions = {};
 
@@ -234,7 +205,6 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     }
   }
 
-  // 5. Single prompt: confirm injection (small QR is always used)
   if (!opts.skip && !opts.check) {
     const onCancel = () => {
       clack.cancel("Setup cancelled.");
@@ -251,7 +221,6 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     }
   }
 
-  // 6. Build the new source
   let originalSource = fs.readFileSync(configPath, "utf-8");
 
   if (opts.force && hasWithQRCode(configPath)) {
@@ -262,7 +231,6 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
   let newSource = prependImport(originalSource, importLine);
   newSource = injectPluginIntoConfig(newSource, format, pluginOpts);
 
-  // 7. Dry-run
   if (opts.check) {
     clack.log.step("--- original ---");
     console.log(originalSource);
@@ -272,14 +240,12 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     return;
   }
 
-  // 8. Write file
   fs.writeFileSync(configPath, newSource, "utf-8");
 
   if (!opts.quiet) {
     clack.log.success(`Updated ${relConfig}`);
   }
 
-  // 9. Auto-install nextqr as a dev dependency
   await ensurePackageInstalled(pm, cwd, opts.quiet ?? false);
 
   clack.outro(
