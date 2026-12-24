@@ -82,11 +82,13 @@ function findNearestPackageJson(startDir: string): string | null {
 }
 
 function normalizeStackFileName(fileName: string): string {
-  if (fileName.startsWith('file://')) {
-    return fileURLToPath(fileName);
-  }
+  if (!fileName.startsWith('file://')) return fileName;
 
-  return fileName;
+  try {
+    return fileURLToPath(fileName);
+  } catch {
+    return '';
+  }
 }
 
 export function findInvokingConfigDir(stack?: StackCallSite[]): string | null {

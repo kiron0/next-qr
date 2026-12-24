@@ -771,13 +771,19 @@ describe('findInvokingConfigDir', () => {
   it('handles file URL stack frames for ESM configs', async () => {
     const { findInvokingConfigDir } = await loadPluginModule();
 
+    const configPath = path.resolve('/repo/apps/web/next.config.mjs');
+
     const configDir = findInvokingConfigDir([
       {
-        getFileName: () => 'file:///repo/apps/web/next.config.mjs',
+        getFileName: () => 'file:///%2Finvalid',
+        getScriptNameOrSourceURL: () => null,
+      },
+      {
+        getFileName: () => pathToFileURL(configPath).href,
         getScriptNameOrSourceURL: () => null,
       },
     ]);
 
-    expect(configDir).toBe('/repo/apps/web');
+    expect(configDir).toBe(path.dirname(configPath));
   });
 });
