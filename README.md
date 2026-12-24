@@ -7,7 +7,7 @@
 Open your Next.js app on your phone without typing an address.<br>
 Start your dev server and scan the QR code in your terminal.
 
-[Website](https://nextqr.js.org) · [npm](https://www.npmjs.com/package/next-qr) · [Report a bug](https://github.com/kiron0/next-qr/issues)
+[Website](https://nextqr.js.org) · [npm](https://www.npmjs.com/package/next-qr) · [Changelog](https://github.com/kiron0/next-qr/blob/main/CHANGELOG.md) · [Report a bug](https://github.com/kiron0/next-qr/issues)
 
 [![npm version](https://img.shields.io/npm/v/next-qr.svg)](https://www.npmjs.com/package/next-qr)
 [![MIT license](https://img.shields.io/npm/l/next-qr.svg)](https://github.com/kiron0/next-qr/blob/main/LICENSE)
@@ -68,6 +68,7 @@ Use the numbers your own address starts with, as shown above the QR code.
 
 | Feature                   | Details                                                         |
 | ------------------------- | --------------------------------------------------------------- |
+| **Right address**         | Follows your port and your `basePath`                           |
 | **Turbopack and Webpack** | Finds out which one you use                                     |
 | **App and Pages Router**  | Works with both, since it only touches your config              |
 | **Config functions**      | Wraps a function or an async function the same way              |
@@ -97,7 +98,7 @@ Pass them after your config, such as `withQRCode(nextConfig, { path: '/login' })
 | ----------------- | ---------------------- | ----------------------------------------------------------------- |
 | `enabled`         | `true`                 | Set to `false` to turn it off                                     |
 | `port`            | `-p`, `PORT` or `3000` | The port in the address                                           |
-| `path`            | None                   | Open another page, such as `/login`                               |
+| `path`            | Your `basePath`        | Open another page, such as `/login`                               |
 | `protocol`        | `http`                 | Use `https` if your dev server does                               |
 | `bundler`         | `auto`                 | `turbopack` or `webpack`, if it guesses wrong                     |
 | `once`            | `true`                 | Set to `false` to print after every build. Webpack only           |
@@ -121,12 +122,11 @@ Pass them after your config, such as `withQRCode(nextConfig, { path: '/login' })
 
 ## Good to know
 
-- If your app has a `basePath`, set `path` to the same value. next-qr does not add it for you.
-- The code uses your terminal's colors. If your camera cannot read it on a dark theme, try a light one or type the address.
+- The code is black on white. When the output goes through another tool, or your terminal has few colors, it uses your theme's colors instead, which some cameras cannot read on a dark theme.
 - If your phone cannot connect, check that your firewall allows the port and that the network lets devices reach each other.
 
 Using Vite? Try [vite-qr](https://github.com/kiron0/vite-qr).
 
 ## Links
 
-[Website](https://nextqr.js.org) · [Report a bug](https://github.com/kiron0/next-qr/issues) · [MIT license](https://github.com/kiron0/next-qr/blob/main/LICENSE)
+[Website](https://nextqr.js.org) · [Changelog](https://github.com/kiron0/next-qr/blob/main/CHANGELOG.md) · [Report a bug](https://github.com/kiron0/next-qr/issues) · [MIT license](https://github.com/kiron0/next-qr/blob/main/LICENSE)
