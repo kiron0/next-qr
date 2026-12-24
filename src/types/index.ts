@@ -1,3 +1,10 @@
+import type { NextConfig } from 'next';
+
+export type NextConfigFunction = (
+  phase: string,
+  context: any
+) => NextConfig | Promise<NextConfig>;
+
 export interface QRCodeLogger {
   log: (...args: unknown[]) => void;
   warn?: (...args: unknown[]) => void;

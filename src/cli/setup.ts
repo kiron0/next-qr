@@ -452,6 +452,19 @@ function isWithQRCodeCall(
   );
 }
 
+function detectSourceFormat(filePath: string, source: string): ConfigFormat {
+  const format = detectConfigFormat(filePath);
+  if (format !== 'cjs') return format;
+
+  const usesEsm = createSourceFile(filePath, source).statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) ||
+      ts.isExportDeclaration(statement) ||
+      (ts.isExportAssignment(statement) && !statement.isExportEquals)
+  );
+  return usesEsm ? 'esm' : 'cjs';
+}
+
 function buildImportLine(format: ConfigFormat): string {
   if (format === 'cjs') return `const withQRCode = require('next-qr');`;
   return `import withQRCode from 'next-qr';`;
@@ -479,102 +492,6 @@ function buildOptionsSnippet(opts: NextQRCodePluginOptions): string {
   }
 
   return entries.length === 0 ? '' : `, { ${entries.join(', ')} }`;
-}
-
-function countTypeReferences(sourceFile: ts.SourceFile, typeName: string): number {
-  let count = 0;
-
-  const visit = (node: ts.Node) => {
-    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && node.typeName.text === typeName) {
-      count += 1;
-    }
-
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sourceFile);
-  return count;
-}
-
-function removeStandaloneNextConfigImport(source: string, filePath: string): string {
-  const sourceFile = createSourceFile(filePath, source);
-
-  for (const statement of sourceFile.statements) {
-    if (
-      !ts.isImportDeclaration(statement) ||
-      !ts.isStringLiteral(statement.moduleSpecifier) ||
-      statement.moduleSpecifier.text !== 'next'
-    ) {
-      continue;
-    }
-
-    const importClause = statement.importClause;
-    if (
-      !importClause?.isTypeOnly ||
-      !importClause.namedBindings ||
-      !ts.isNamedImports(importClause.namedBindings) ||
-      importClause.namedBindings.elements.length !== 1
-    ) {
-      continue;
-    }
-
-    const [element] = importClause.namedBindings.elements;
-    if ((element?.propertyName?.text ?? element?.name.text) !== 'NextConfig') {
-      continue;
-    }
-
-    let end = statement.getEnd();
-    while (source[end] === '\n' || source[end] === '\r') {
-      end += 1;
-    }
-
-    return `${source.slice(0, statement.getFullStart())}${source.slice(end)}`;
-  }
-
-  return source;
-}
-
-function cleanupRedundantNextConfigTyping(
-  source: string,
-  filePath: string,
-  configIdentifier: string | null
-): string {
-  if (configIdentifier === null) {
-    return source;
-  }
-
-  const sourceFile = createSourceFile(filePath, source);
-  if (countTypeReferences(sourceFile, 'NextConfig') !== 1) {
-    return source;
-  }
-
-  for (const statement of sourceFile.statements) {
-    if (!ts.isVariableStatement(statement)) {
-      continue;
-    }
-
-    for (const declaration of statement.declarationList.declarations) {
-      if (
-        !ts.isIdentifier(declaration.name) ||
-        declaration.name.text !== configIdentifier ||
-        declaration.initializer === undefined ||
-        declaration.type === undefined ||
-        !ts.isTypeReferenceNode(declaration.type) ||
-        !ts.isIdentifier(declaration.type.typeName) ||
-        declaration.type.typeName.text !== 'NextConfig'
-      ) {
-        continue;
-      }
-
-      const strippedSource = `${source.slice(0, declaration.name.getEnd())} =${source.slice(
-        declaration.initializer.getFullStart()
-      )}`;
-
-      return removeStandaloneNextConfigImport(strippedSource, filePath);
-    }
-  }
-
-  return source;
 }
 
 function prependImport(source: string, filePath: string, importLine: string): string {
@@ -869,10 +786,11 @@ export function injectWithQRCode(
     0,
     replacementTarget.getStart(sourceFile)
   )}${wrappedExpression}${source.slice(replacementTarget.getEnd())}`;
-  const withImport = prependImport(updatedSource, filePath, buildImportLine(detectConfigFormat(filePath)));
-  const configIdentifier = ts.isIdentifier(baseExpression) ? baseExpression.text : null;
-
-  return cleanupRedundantNextConfigTyping(withImport, filePath, configIdentifier);
+  return prependImport(
+    updatedSource,
+    filePath,
+    buildImportLine(detectSourceFormat(filePath, source))
+  );
 }
 
 export function isNextProject(cwd: string): boolean {

@@ -5,8 +5,10 @@ Print QR codes for your local Next.js dev server so phones and tablets on the sa
 ## Install
 
 ```bash
-npm install -D next-qr
+npm install next-qr
 ```
+
+Keep it in `dependencies`, not `devDependencies`: `next start` loads your config too, and it fails when the package is missing.
 
 `next >= 12` is required.
 
@@ -44,6 +46,12 @@ npm run dev
 
 When the dev server is reachable, `next-qr` prints LAN URLs and QR codes in the terminal.
 
+Config functions work as well:
+
+```ts
+export default withQRCode(async (phase) => ({ reactStrictMode: true }));
+```
+
 ## CLI
 
 ```bash
@@ -67,9 +75,9 @@ Flags:
 It prefers Turbopack when:
 
 - `bundler: "turbopack"` is passed
-- `--turbopack` or `--turbo` is in `process.argv`
+- `--turbopack` or `--turbo` is in `process.argv`, or Next.js sets `TURBOPACK`
 - `nextConfig.turbopack` is defined
-- Next.js major version is `16` or newer
+- the installed Next.js version is `16` or newer
 
 It prefers Webpack when:
 

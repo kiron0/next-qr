@@ -266,7 +266,7 @@ describe('injectWithQRCode', () => {
     expect(transformed).toContain('export = withQRCode(nextConfig, { port: 3450 });');
   });
 
-  it('removes a redundant standalone NextConfig type import and annotation', () => {
+  it('keeps the NextConfig type', () => {
     const source = [
       'import type { NextConfig } from "next";',
       '',
@@ -279,10 +279,9 @@ describe('injectWithQRCode', () => {
     const transformed = injectWithQRCode(source, '/tmp/next.config.ts');
 
     expect(transformed).toContain("import withQRCode from 'next-qr';");
-    expect(transformed).toContain('const nextConfig = {};');
+    expect(transformed).toContain('const nextConfig: NextConfig = {};');
     expect(transformed).toContain('export default withQRCode(nextConfig);');
-    expect(transformed).not.toContain('import type { NextConfig } from "next";');
-    expect(transformed).not.toContain('const nextConfig: NextConfig = {};');
+    expect(transformed).toContain('import type { NextConfig } from "next";');
   });
 
   it('preserves NextConfig typing when the file still uses it elsewhere', () => {
@@ -304,7 +303,7 @@ describe('injectWithQRCode', () => {
     expect(transformed).toContain('import type { NextConfig } from "next";');
   });
 
-  it('removes a redundant standalone NextConfig type import and annotation in force mode', () => {
+  it('keeps the NextConfig type in force mode', () => {
     const source = [
       'import type { NextConfig } from "next";',
       "import withQRCode from 'next-qr';",
@@ -318,10 +317,9 @@ describe('injectWithQRCode', () => {
     const transformed = injectWithQRCode(source, '/tmp/next.config.ts', { port: 4100 }, true);
 
     expect(transformed).toContain("import withQRCode from 'next-qr';");
-    expect(transformed).toContain('const nextConfig = {};');
+    expect(transformed).toContain('const nextConfig: NextConfig = {};');
     expect(transformed).toContain('export default withQRCode(nextConfig, { port: 4100 });');
-    expect(transformed).not.toContain('import type { NextConfig } from "next";');
-    expect(transformed).not.toContain('const nextConfig: NextConfig = {};');
+    expect(transformed).toContain('import type { NextConfig } from "next";');
   });
 
   it('detects when the config is already wrapped', () => {
