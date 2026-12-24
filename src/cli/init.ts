@@ -37,13 +37,13 @@ function isPackageInstalled(cwd: string): boolean {
 function buildInstallCmd(pm: PackageManager): string {
   switch (pm) {
     case 'bun':
-      return 'bun add -D next-qr';
+      return 'bun add next-qr';
     case 'pnpm':
-      return 'pnpm add -D next-qr';
+      return 'pnpm add next-qr';
     case 'yarn':
-      return 'yarn add -D next-qr';
+      return 'yarn add next-qr';
     default:
-      return 'npm install -D next-qr';
+      return 'npm install next-qr';
   }
 }
 
@@ -51,10 +51,10 @@ async function ensurePackageInstalled(
   pm: PackageManager,
   cwd: string,
   quiet: boolean
-): Promise<void> {
+): Promise<boolean> {
   if (isPackageInstalled(cwd)) {
     if (!quiet) clack.log.info('next-qr is already installed.');
-    return;
+    return true;
   }
 
   const installCmd = buildInstallCmd(pm);
@@ -64,9 +64,11 @@ async function ensurePackageInstalled(
   try {
     execSync(installCmd, { cwd, stdio: 'pipe' });
     spinner.stop('next-qr installed successfully.');
+    return true;
   } catch {
     spinner.stop('Installation failed. Run manually:');
     clack.log.warn(`  ${installCmd}`);
+    return false;
   }
 }
 
@@ -187,7 +189,11 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     clack.log.success(`Updated ${relConfig}`);
   }
 
-  await ensurePackageInstalled(pm, projectRoot, opts.quiet ?? false);
+  if (!(await ensurePackageInstalled(pm, projectRoot, opts.quiet ?? false))) {
+    clack.outro('Your Next.js config is ready, but next-qr still has to be installed.');
+    process.exitCode = 1;
+    return;
+  }
 
   clack.outro(
     [

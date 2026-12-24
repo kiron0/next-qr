@@ -74,12 +74,12 @@ function checkNextQrInstalled(pkg: Record<string, unknown> | null, cwd: string):
   const pass = !!((deps['next-qr'] as string) ?? (devDeps['next-qr'] as string));
   const installCommand =
     pm === 'bun'
-      ? 'bun add -D next-qr'
+      ? 'bun add next-qr'
       : pm === 'pnpm'
-        ? 'pnpm add -D next-qr'
+        ? 'pnpm add next-qr'
         : pm === 'yarn'
-          ? 'yarn add -D next-qr'
-          : 'npm install -D next-qr';
+          ? 'yarn add next-qr'
+          : 'npm install next-qr';
   return {
     label: 'next-qr installed',
     pass,

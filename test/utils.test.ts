@@ -115,6 +115,14 @@ describe('renderQR', () => {
     const dataLine = lines[1]!;
     expect(dataLine).toMatch(/[\u2580\u2584\u2588]/);
   });
+
+  it('prints dark on white with a border when colored', () => {
+    uqrEncode.mockReturnValue(fakeUqr(2, true));
+    expect(renderQR('http://example.com', true)).toBe(
+      '\n\u001B[38;5;16;48;5;231m\u2588\u2588\u001B[0m\n'
+    );
+    expect(uqrEncode).toHaveBeenCalledWith('http://example.com', { border: 2 });
+  });
 });
 
 describe('printQRCodes', () => {

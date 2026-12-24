@@ -1,6 +1,6 @@
 {
   "name": "next-qr",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "QR code generator for LAN URLs in Next.js dev server",
   "source": "src/index.ts",
   "main": "dist/require.js",
@@ -28,12 +28,16 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,json,css,mjs}\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,json,css,mjs}\"",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run check"
   },
   "dependencies": {
     "@clack/prompts": "^1.1.0",
     "commander": "^14.0.3",
-    "typescript": "^5.9.3",
+    "typescript": "^5.0.0 || ^6.0.0",
     "uqr": "^0.1.2"
   },
   "devDependencies": {
@@ -41,7 +45,7 @@
     "prettier": "^3.8.1",
     "terser": "^5.46.0",
     "tsup": "^8.5.1",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.12"
   },
   "keywords": [
     "nextjs",
@@ -63,6 +67,9 @@
     "url": "https://github.com/kiron0/next-qr/issues"
   },
   "homepage": "https://nextqr.js.org",
+  "engines": {
+    "node": ">=20"
+  },
   "peerDependencies": {
     "next": ">=12.0.0"
   }

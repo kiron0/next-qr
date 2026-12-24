@@ -8,6 +8,7 @@ const ORIGINAL_ARGV = [...process.argv];
 const {
   createConnection,
   existsSync,
+  getLocalNetworkUrls,
   printQRCodes,
   readFileSync,
   resolveSelfImportPath,
@@ -17,6 +18,7 @@ const {
 } = vi.hoisted(() => ({
   createConnection: vi.fn(),
   existsSync: vi.fn(),
+  getLocalNetworkUrls: vi.fn(),
   printQRCodes: vi.fn(),
   readFileSync: vi.fn(),
   resolveSelfImportPath: vi.fn(),
@@ -26,6 +28,7 @@ const {
 }));
 
 vi.mock('../src/utils', () => ({
+  getLocalNetworkUrls,
   printQRCodes,
 }));
 
@@ -124,9 +127,8 @@ async function runDetachedWatcherProcess(
   script: string,
   env: NodeJS.ProcessEnv
 ): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
-  const { spawn: actualSpawn } = await vi.importActual<typeof import('node:child_process')>(
-    'node:child_process'
-  );
+  const { spawn: actualSpawn } =
+    await vi.importActual<typeof import('node:child_process')>('node:child_process');
 
   return new Promise((resolve, reject) => {
     const child = actualSpawn(process.execPath, ['--input-type=module', '-e', script], {
@@ -148,6 +150,7 @@ describe('NextQRCodePlugin', () => {
     vi.useRealTimers();
     process.argv = [...ORIGINAL_ARGV];
     delete process.env.PORT;
+    delete process.env.TURBOPACK;
     delete process.env.NEXTQR_NODE_EXECUTABLE;
     delete process.env.npm_node_execpath;
     resolveSelfImportPath.mockReturnValue('/tmp/next-qr-runtime.mjs');
@@ -178,6 +181,81 @@ describe('NextQRCodePlugin', () => {
 
     expect(printQRCodes).toHaveBeenCalledTimes(1);
     expect(printQRCodes).toHaveBeenCalledWith(3000, { port: 3000 });
+  });
+
+  it('warns once while offline and prints when the network returns', async () => {
+    const { NextQRCodePlugin } = await loadPluginModule();
+    const { compiler, runDone } = createCompiler();
+    printQRCodes.mockReturnValue([]);
+    getLocalNetworkUrls.mockReturnValue([]);
+    new NextQRCodePlugin({ port: 3000 }).apply(compiler);
+
+    runDone();
+    runDone();
+    expect(printQRCodes).toHaveBeenCalledTimes(1);
+
+    getLocalNetworkUrls.mockReturnValue(['http://192.168.0.5:3000']);
+    runDone();
+    expect(printQRCodes).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [{}, '/shop'],
+    [{ path: '/login' }, '/login'],
+  ])('uses the base path unless a path is set', async (options, expected) => {
+    process.env.NODE_ENV = 'development';
+    spawn.mockReturnValue(createSpawnedChild());
+    const { withQRCode } = await loadPluginModule();
+    withQRCode({ basePath: '/shop' }, options);
+
+    const { env } = spawn.mock.calls[0]![2];
+    expect(JSON.parse(env.NEXTQR_OPTIONS).path).toBe(expected);
+  });
+
+  it('supports function configs', async () => {
+    process.env.NODE_ENV = 'development';
+    spawn.mockReturnValue(createSpawnedChild());
+    const { withQRCode } = await loadPluginModule();
+    const getConfig = withQRCode(async (phase) => ({ basePath: `/${phase}` }));
+    const config = await getConfig('docs', {});
+
+    expect(config.basePath).toBe('/docs');
+    expect(config).toHaveProperty('turbopack');
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the config alone with Turbopack before Next.js 16', async () => {
+    process.env.NODE_ENV = 'development';
+    spawn.mockReturnValue(createSpawnedChild());
+    process.env.TURBOPACK = '1';
+    readFileSync.mockReturnValue(JSON.stringify({ dependencies: { next: '^15.0.0' } }));
+    const { withQRCode } = await loadPluginModule();
+
+    expect(withQRCode({ reactStrictMode: true })).toEqual({ reactStrictMode: true });
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start a watcher in tests', async () => {
+    process.env.NODE_ENV = 'test';
+    const { withQRCode } = await loadPluginModule();
+    withQRCode({});
+
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it('never overwrites an existing lock file', async () => {
+    process.env.NODE_ENV = 'development';
+    spawn.mockReturnValue(createSpawnedChild());
+    writeFileSync.mockImplementationOnce(() => {
+      throw new Error('EEXIST');
+    });
+    const { withQRCode } = await loadPluginModule();
+
+    expect(() => withQRCode({})).not.toThrow();
+    expect(writeFileSync).toHaveBeenCalledWith(expect.any(String), '43210', {
+      flag: 'wx',
+      mode: 0o600,
+    });
   });
 
   it('recovers when Webpack printing throws', async () => {
@@ -693,13 +771,19 @@ describe('findInvokingConfigDir', () => {
   it('handles file URL stack frames for ESM configs', async () => {
     const { findInvokingConfigDir } = await loadPluginModule();
 
+    const configPath = path.resolve('/repo/apps/web/next.config.mjs');
+
     const configDir = findInvokingConfigDir([
       {
-        getFileName: () => 'file:///repo/apps/web/next.config.mjs',
+        getFileName: () => 'file:///%2Finvalid',
+        getScriptNameOrSourceURL: () => null,
+      },
+      {
+        getFileName: () => pathToFileURL(configPath).href,
         getScriptNameOrSourceURL: () => null,
       },
     ]);
 
-    expect(configDir).toBe('/repo/apps/web');
+    expect(configDir).toBe(path.dirname(configPath));
   });
 });

@@ -1,169 +1,132 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/kiron0/next-qr/main/images/icon.png" alt="" width="96" height="96">
+
 # next-qr
 
-Print QR codes for your local Next.js dev server so phones and tablets on the same network can open it instantly.
+Open your Next.js app on your phone without typing an address.<br>
+Start your dev server and scan the QR code in your terminal.
 
-## Install
+[Website](https://nextqr.js.org) · [npm](https://www.npmjs.com/package/next-qr) · [Changelog](https://github.com/kiron0/next-qr/blob/main/CHANGELOG.md) · [Report a bug](https://github.com/kiron0/next-qr/issues)
 
-```bash
-npm install -D next-qr
-```
+[![npm version](https://img.shields.io/npm/v/next-qr.svg)](https://www.npmjs.com/package/next-qr)
+[![MIT license](https://img.shields.io/npm/l/next-qr.svg)](https://github.com/kiron0/next-qr/blob/main/LICENSE)
 
-`next >= 12` is required.
+</div>
 
-`next-qr` works with both the Pages Router and App Router because it integrates through `next.config.*`, not your route files.
+## Scan it and test
 
-## Quick Start
+<img src="https://raw.githubusercontent.com/kiron0/next-qr/main/images/dev.png" alt="npm run dev starts Next.js and prints http://192.168.1.20:3000 with its QR code" width="560">
 
-`next.config.ts`
+The code appears each time you start the server. Your phone has to be on the same network as your computer.
 
-```ts
-import withQRCode from 'next-qr';
+## Quick start
 
-const nextConfig = {
-  reactStrictMode: true,
-};
-
-export default withQRCode(nextConfig);
-```
-
-`next.config.js` / `next.config.cjs`
-
-```js
-const withQRCode = require('next-qr');
-
-module.exports = withQRCode({
-  reactStrictMode: true,
-});
-```
-
-Run your dev server as usual:
+You need Next.js 12 or newer and Node.js 20 or newer. Run this in your project:
 
 ```bash
+npx next-qr@latest init
 npm run dev
 ```
 
-When the dev server is reachable, `next-qr` prints LAN URLs and QR codes in the terminal.
+`init` installs next-qr and adds it to your Next.js config.
 
-## CLI
+### Set it up by hand
 
 ```bash
-next-qr init
-next-qr doctor
+npm install next-qr
 ```
 
-`init` can run from the app directory, a nested folder inside the app, or a workspace root when exactly one Next.js app is found.
-
-Flags:
-
-- `--skip` skips the confirmation prompt
-- `--force` re-injects `withQRCode`
-- `--check` shows planned changes without writing files
-- `--quiet` reduces non-essential output
-
-## Bundler Behavior
-
-`withQRCode()` detects the dev bundler automatically.
-
-It prefers Turbopack when:
-
-- `bundler: "turbopack"` is passed
-- `--turbopack` or `--turbo` is in `process.argv`
-- `nextConfig.turbopack` is defined
-- Next.js major version is `16` or newer
-
-It prefers Webpack when:
-
-- `bundler: "webpack"` is passed
-- `--webpack` is in `process.argv`
-- the config already has a `webpack(...)` function
-
-In Turbopack mode, `next-qr` waits for the dev server port and then prints QR codes. Serializable options use a detached watcher. Function options such as `filter` and `logger` use an in-process watcher instead. If the detached watcher cannot resolve the runtime entry, `next-qr` falls back to the in-process watcher path.
-
-## Options
-
 ```ts
-type NextQRCodePluginOptions = {
-  bundler?: 'webpack' | 'turbopack' | 'auto';
-  enabled?: boolean;
-  port?: number;
-  path?: string;
-  protocol?: 'http' | 'https';
-  once?: boolean;
-  filter?: (url: string) => boolean;
-  logger?: {
-    log: (...args: unknown[]) => void;
-    warn?: (...args: unknown[]) => void;
-  };
-  hostFamily?: 'ipv4' | 'ipv6' | 'all';
-  includeHosts?: string[];
-  excludeHosts?: string[];
-  preferInterface?: string;
-  startupDelay?: number;
-  startupTimeout?: number;
-};
-```
-
-Notes:
-
-- `enabled` disables the integration
-- `once` defaults to `true`
-- `once: false` is supported in Webpack mode; Turbopack still prints once when the dev server becomes reachable
-- `port` falls back to `process.env.PORT`, then `3000`
-- `path` is optional and usually stays at the root
-- `protocol` defaults to `"http"` and only needs changing for unusual HTTPS dev setups
-- `hostFamily` defaults to `"ipv4"`
-- `includeHosts` and `excludeHosts` match raw interface addresses before URLs are built
-- `preferInterface` changes ordering and the recommended URL
-- `startupDelay` and `startupTimeout` apply only in Turbopack mode
-
-## Examples
-
-Force Webpack:
-
-```ts
+import type { NextConfig } from 'next';
 import withQRCode from 'next-qr';
 
-export default withQRCode({}, { bundler: 'webpack' });
-```
-
-Pages Router config:
-
-```ts
-import withQRCode from 'next-qr';
-
-const nextConfig = {
+const nextConfig: NextConfig = {
   reactStrictMode: true,
 };
 
 export default withQRCode(nextConfig);
 ```
 
-Filter printed URLs:
+In a CommonJS config, use `const withQRCode = require('next-qr')`.
+
+Keep next-qr in `dependencies`, not `devDependencies`. `next start` loads your config too, and it fails if the package is missing.
+
+## Get live reload on your phone
+
+Next.js 16 blocks live reload for other devices until you allow them. Add your network to the config, then restart the server:
 
 ```ts
-import withQRCode from 'next-qr';
-
-export default withQRCode({}, { filter: (url) => url.includes('192.168.') });
+const nextConfig: NextConfig = {
+  allowedDevOrigins: ['192.168.*.*'],
+};
 ```
 
-## API
+Use the numbers your own address starts with, as shown above the QR code.
 
-### `withQRCode(nextConfig, options?)`
+## And the rest
 
-Wraps a Next.js config and enables QR code printing in development.
+| Feature                   | Details                                                         |
+| ------------------------- | --------------------------------------------------------------- |
+| **Right address**         | Follows your port and your `basePath`                           |
+| **Turbopack and Webpack** | Finds out which one you use                                     |
+| **App and Pages Router**  | Works with both, since it only touches your config              |
+| **Config functions**      | Wraps a function or an async function the same way              |
+| **Several networks**      | Prints a code for each address, or only the ones you choose     |
+| **Monorepos**             | Run `init` from the root when the workspace has one Next.js app |
+| **Only in development**   | Does nothing in `next build` and `next start`                   |
 
-### `new NextQRCodePlugin(options?)`
+## Commands
 
-Use the plugin directly if you manage Webpack plugins yourself.
+| Command          | What it does                                     |
+| ---------------- | ------------------------------------------------ |
+| `next-qr init`   | Set up next-qr in your project                   |
+| `next-qr doctor` | Check the setup and say how to fix what is wrong |
 
-### `printQRCodes(port, options?)`
+| Option for `init` | Purpose                                    |
+| ----------------- | ------------------------------------------ |
+| `--check`         | Show the changes without writing any files |
+| `--skip`          | Do not ask for confirmation                |
+| `--force`         | Add it again, even if it is there          |
+| `--quiet`         | Print less                                 |
 
-Prints URLs and QR codes immediately and returns the generated URLs.
+## Settings
 
-### `getLocalNetworkUrls(port, options?)`
+Pass them after your config, such as `withQRCode(nextConfig, { path: '/login' })`.
 
-Returns LAN URLs without printing anything.
+| Setting           | Default                | Purpose                                                           |
+| ----------------- | ---------------------- | ----------------------------------------------------------------- |
+| `enabled`         | `true`                 | Set to `false` to turn it off                                     |
+| `port`            | `-p`, `PORT` or `3000` | The port in the address                                           |
+| `path`            | Your `basePath`        | Open another page, such as `/login`                               |
+| `protocol`        | `http`                 | Use `https` if your dev server does                               |
+| `bundler`         | `auto`                 | `turbopack` or `webpack`, if it guesses wrong                     |
+| `once`            | `true`                 | Set to `false` to print after every build. Webpack only           |
+| `hostFamily`      | `ipv4`                 | `ipv4`, `ipv6` or `all`                                           |
+| `includeHosts`    | All addresses          | Use only these addresses                                          |
+| `excludeHosts`    | None                   | Leave these addresses out                                         |
+| `preferInterface` | None                   | Put one network first, such as `en0` or `wlan`                    |
+| `filter`          | None                   | A function that gets each address and returns `true` to keep it   |
+| `logger`          | `console`              | Your own `log` and `warn` functions                               |
+| `startupDelay`    | `300`                  | Milliseconds before it first looks for the server. Turbopack only |
+| `startupTimeout`  | `60000`                | Milliseconds before it gives up. Turbopack only                   |
 
-### `getPreferredNetworkUrl(port, options?)`
+## Use it in your own code
 
-Returns the first URL after network preference ordering, or `null` when nothing is reachable.
+| Function                                | What it does                                            |
+| --------------------------------------- | ------------------------------------------------------- |
+| `printQRCodes(port, options)`           | Print the addresses and codes, and return the addresses |
+| `getLocalNetworkUrls(port, options)`    | Return the addresses without printing                   |
+| `getPreferredNetworkUrl(port, options)` | Return the first address, or `null`                     |
+| `new NextQRCodePlugin(options)`         | The Webpack plugin on its own                           |
+
+## Good to know
+
+- The code is black on white. When the output goes through another tool, or your terminal has few colors, it uses your theme's colors instead, which some cameras cannot read on a dark theme.
+- If your phone cannot connect, check that your firewall allows the port and that the network lets devices reach each other.
+
+Using Vite? Try [vite-qr](https://github.com/kiron0/vite-qr).
+
+## Links
+
+[Website](https://nextqr.js.org) · [Changelog](https://github.com/kiron0/next-qr/blob/main/CHANGELOG.md) · [Report a bug](https://github.com/kiron0/next-qr/issues) · [MIT license](https://github.com/kiron0/next-qr/blob/main/LICENSE)

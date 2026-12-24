@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { NextConfig } from 'next';
-import type { NextQRCodePluginOptions } from '../types';
-import { printQRCodes } from '../utils';
+import type { NextConfigFunction, NextQRCodePluginOptions } from '../types';
+import { getLocalNetworkUrls, printQRCodes } from '../utils';
 
 type BundlerMode = 'webpack' | 'turbopack';
 
@@ -46,6 +46,7 @@ type TimersLike = {
 };
 
 const printedRuns = new Set<string>();
+const failedRuns = new Set<string>();
 const DEFAULT_TURBOPACK_DELAY = 300;
 const DEFAULT_TURBOPACK_TIMEOUT = 60_000;
 const requireFromSelf = createRequire(import.meta.url);
@@ -81,11 +82,13 @@ function findNearestPackageJson(startDir: string): string | null {
 }
 
 function normalizeStackFileName(fileName: string): string {
-  if (fileName.startsWith('file://')) {
-    return fileURLToPath(fileName);
-  }
+  if (!fileName.startsWith('file://')) return fileName;
 
-  return fileName;
+  try {
+    return fileURLToPath(fileName);
+  } catch {
+    return '';
+  }
 }
 
 export function findInvokingConfigDir(stack?: StackCallSite[]): string | null {
@@ -117,40 +120,44 @@ export function findInvokingConfigDir(stack?: StackCallSite[]): string | null {
   return null;
 }
 
-function readProjectPackageJson(): {
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-} | null {
+type NextProject = {
+  hasNext: boolean;
+  major: number | null;
+};
+
+function readJson(filePath: string) {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    version?: string;
+  };
+}
+
+function getInstalledNextVersion(packageJsonPath: string): string | null {
   try {
-    const configDir = findInvokingConfigDir();
-    const packageJsonPath =
-      (configDir ? findNearestPackageJson(configDir) : null) ??
-      path.join(process.cwd(), 'package.json');
-    const raw = fs.readFileSync(packageJsonPath, 'utf8');
-    return JSON.parse(raw) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
+    const nextPackagePath = createRequire(packageJsonPath).resolve('next/package.json');
+    return readJson(nextPackagePath).version ?? null;
   } catch {
     return null;
   }
 }
 
-function getNextMajor(): number | null {
-  const pkg = readProjectPackageJson();
-  if (!pkg) return null;
+function readNextProject(): NextProject {
+  try {
+    const configDir = findInvokingConfigDir();
+    const packageJsonPath =
+      (configDir ? findNearestPackageJson(configDir) : null) ??
+      path.join(process.cwd(), 'package.json');
+    const pkg = readJson(packageJsonPath);
+    const declaredVersion = pkg.dependencies?.next ?? pkg.devDependencies?.next;
+    if (!declaredVersion) return { hasNext: false, major: null };
 
-  const nextVersion = pkg.dependencies?.next ?? pkg.devDependencies?.next ?? null;
-  if (typeof nextVersion !== 'string') return null;
-
-  const match = nextVersion.match(/\d+/);
-  return match ? parseInt(match[0], 10) : null;
-}
-
-function isNextProject(): boolean {
-  const pkg = readProjectPackageJson();
-  if (!pkg) return false;
-  return !!(pkg.dependencies?.next ?? pkg.devDependencies?.next);
+    const version = getInstalledNextVersion(packageJsonPath) ?? declaredVersion;
+    const major = version.match(/\d+/)?.[0];
+    return { hasNext: true, major: major ? Number(major) : null };
+  } catch {
+    return { hasNext: false, major: null };
+  }
 }
 
 function normalizeTurbopackConfig(turbopackConfig: NextConfig['turbopack']) {
@@ -172,6 +179,7 @@ function normalizeTurbopackConfig(turbopackConfig: NextConfig['turbopack']) {
 
 function detectBundler(
   nextConfig: NextConfig,
+  major: number | null,
   override?: NextQRCodePluginOptions['bundler']
 ): BundlerMode {
   if (override === 'webpack') return 'webpack';
@@ -183,11 +191,12 @@ function detectBundler(
     return 'turbopack';
   }
 
+  if (process.env.TURBOPACK) return 'turbopack';
+
   if (nextConfig.turbopack !== undefined) return 'turbopack';
 
   if (typeof nextConfig.webpack === 'function') return 'webpack';
 
-  const major = getNextMajor();
   if (major !== null && major >= 16) return 'turbopack';
 
   return 'webpack';
@@ -196,7 +205,7 @@ function detectBundler(
 function isNextDevRuntime(): boolean {
   const args = process.argv.map((arg) => arg.toLowerCase());
 
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test') {
     return false;
   }
 
@@ -622,7 +631,9 @@ function scheduleTurbopackPrint(port: number, options: NextQRCodePluginOptions):
   );
 
   if (child.pid) {
-    fs.writeFileSync(lockPath, String(child.pid), 'utf8');
+    try {
+      fs.writeFileSync(lockPath, String(child.pid), { flag: 'wx', mode: 0o600 });
+    } catch {}
   }
 
   child.once('error', (err) => {
@@ -656,11 +667,14 @@ export class NextQRCodePlugin {
       const runKey = getRunKey(port, this.options);
 
       if (shouldPrintOnce && printedRuns.has(runKey)) return;
+      if (failedRuns.has(runKey) && getLocalNetworkUrls(port, this.options).length === 0) return;
 
       try {
         const urls = printQRCodes(port, this.options);
 
-        if (shouldPrintOnce && urls.length > 0) {
+        if (urls.length === 0) {
+          failedRuns.add(runKey);
+        } else if (shouldPrintOnce) {
           printedRuns.add(runKey);
         }
       } catch (error) {
@@ -671,20 +685,46 @@ export class NextQRCodePlugin {
   }
 }
 
+export function withQRCode<T extends NextConfigFunction>(
+  nextConfig: T,
+  pluginOptions?: NextQRCodePluginOptions
+): NextConfigFunction;
 export function withQRCode<T extends NextConfig>(
-  nextConfig: T = {} as T,
+  nextConfig?: T,
+  pluginOptions?: NextQRCodePluginOptions
+): T;
+export function withQRCode(
+  nextConfig: NextConfig | NextConfigFunction = {},
   pluginOptions: NextQRCodePluginOptions = {}
-): T {
+): NextConfig | NextConfigFunction {
   if (pluginOptions.enabled === false) return nextConfig;
-  if (!isNextProject()) return nextConfig;
 
-  const bundler = detectBundler(nextConfig, pluginOptions.bundler);
+  const { hasNext, major } = readNextProject();
+  if (!hasNext) return nextConfig;
+
+  if (typeof nextConfig === 'function') {
+    return async (phase, context) =>
+      applyQRCode((await nextConfig(phase, context)) ?? {}, pluginOptions, major);
+  }
+
+  return applyQRCode(nextConfig, pluginOptions, major);
+}
+
+function applyQRCode<T extends NextConfig>(
+  nextConfig: T,
+  options: NextQRCodePluginOptions,
+  major: number | null
+): T {
+  const bundler = detectBundler(nextConfig, major, options.bundler);
+  const pluginOptions = { ...options, path: options.path ?? nextConfig.basePath };
   const normalizedTurbopackConfig = normalizeTurbopackConfig(nextConfig.turbopack);
 
   if (bundler === 'turbopack') {
     if (isNextDevRuntime()) {
       scheduleTurbopackPrint(resolvePort(pluginOptions.port), pluginOptions);
     }
+
+    if (!normalizedTurbopackConfig && major !== null && major < 16) return nextConfig;
 
     const turbopackConfig = normalizedTurbopackConfig ?? {};
     return { ...nextConfig, turbopack: turbopackConfig } as T;
