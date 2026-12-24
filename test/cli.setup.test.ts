@@ -235,7 +235,9 @@ describe('injectWithQRCode', () => {
     const transformed = injectWithQRCode(source, '/tmp/next.config.cjs', { port: 3900 }, true);
 
     expect(transformed).not.toContain("const withQRCode = require('next-qr');");
-    expect(transformed).toContain('module.exports = nextQr.withQRCode(nextConfig, { port: 3900 });');
+    expect(transformed).toContain(
+      'module.exports = nextQr.withQRCode(nextConfig, { port: 3900 });'
+    );
   });
 
   it('supports local export-specifier default exports', () => {

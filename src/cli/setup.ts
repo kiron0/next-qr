@@ -688,12 +688,8 @@ export function hasWithQRCodeSource(source: string, filePath: string): boolean {
   const withQRCodeBindings = getWithQRCodeBindings(sourceFile);
   const nextQrNamespaceBindings = getNextQrNamespaceBindings(sourceFile);
   return (
-    findWithQRCodeCall(
-      target.expression,
-      bindings,
-      withQRCodeBindings,
-      nextQrNamespaceBindings
-    ) !== null
+    findWithQRCodeCall(target.expression, bindings, withQRCodeBindings, nextQrNamespaceBindings) !==
+    null
   );
 }
 
@@ -719,10 +715,7 @@ export function injectWithQRCode(
   const bindings = getExpressionBindings(sourceFile);
   const withQRCodeBindings = getWithQRCodeBindings(sourceFile);
   const nextQrNamespaceBindings = getNextQrNamespaceBindings(sourceFile);
-  const withQRCodeReference = getWithQRCodeReference(
-    withQRCodeBindings,
-    nextQrNamespaceBindings
-  );
+  const withQRCodeReference = getWithQRCodeReference(withQRCodeBindings, nextQrNamespaceBindings);
   const existingWithQRCodeCall = findWithQRCodeCall(
     expression,
     bindings,
@@ -734,11 +727,7 @@ export function injectWithQRCode(
   if (
     (existingWithQRCodeCall !== null ||
       (ts.isCallExpression(resolvedExpression) &&
-        isWithQRCodeCall(
-          resolvedExpression,
-          withQRCodeBindings,
-          nextQrNamespaceBindings
-        ))) &&
+        isWithQRCodeCall(resolvedExpression, withQRCodeBindings, nextQrNamespaceBindings))) &&
     !force
   ) {
     return source;
@@ -781,7 +770,7 @@ export function injectWithQRCode(
       ? `export default ${wrappedCall};`
       : target.wrapWithExportEquals && replacementTarget === target.replaceNode
         ? `export = ${wrappedCall};`
-      : wrappedCall;
+        : wrappedCall;
   const updatedSource = `${source.slice(
     0,
     replacementTarget.getStart(sourceFile)

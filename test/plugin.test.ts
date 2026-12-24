@@ -127,9 +127,8 @@ async function runDetachedWatcherProcess(
   script: string,
   env: NodeJS.ProcessEnv
 ): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
-  const { spawn: actualSpawn } = await vi.importActual<typeof import('node:child_process')>(
-    'node:child_process'
-  );
+  const { spawn: actualSpawn } =
+    await vi.importActual<typeof import('node:child_process')>('node:child_process');
 
   return new Promise((resolve, reject) => {
     const child = actualSpawn(process.execPath, ['--input-type=module', '-e', script], {
@@ -198,6 +197,19 @@ describe('NextQRCodePlugin', () => {
     getLocalNetworkUrls.mockReturnValue(['http://192.168.0.5:3000']);
     runDone();
     expect(printQRCodes).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [{}, '/shop'],
+    [{ path: '/login' }, '/login'],
+  ])('uses the base path unless a path is set', async (options, expected) => {
+    process.env.NODE_ENV = 'development';
+    spawn.mockReturnValue(createSpawnedChild());
+    const { withQRCode } = await loadPluginModule();
+    withQRCode({ basePath: '/shop' }, options);
+
+    const { env } = spawn.mock.calls[0]![2];
+    expect(JSON.parse(env.NEXTQR_OPTIONS).path).toBe(expected);
   });
 
   it('supports function configs', async () => {

@@ -710,10 +710,11 @@ export function withQRCode(
 
 function applyQRCode<T extends NextConfig>(
   nextConfig: T,
-  pluginOptions: NextQRCodePluginOptions,
+  options: NextQRCodePluginOptions,
   major: number | null
 ): T {
-  const bundler = detectBundler(nextConfig, major, pluginOptions.bundler);
+  const bundler = detectBundler(nextConfig, major, options.bundler);
+  const pluginOptions = { ...options, path: options.path ?? nextConfig.basePath };
   const normalizedTurbopackConfig = normalizeTurbopackConfig(nextConfig.turbopack);
 
   if (bundler === 'turbopack') {
